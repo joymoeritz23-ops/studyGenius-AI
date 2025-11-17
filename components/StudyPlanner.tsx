@@ -1,15 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import type { PlanDay, UserProfile } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
-import { CalendarDaysIcon, SparklesIcon, PlayCircleIcon, CheckCircleIcon } from './icons';
+import { CalendarDaysIcon, SparklesIcon, DocumentCheckIcon, CheckCircleIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface StudyPlannerProps {
   profile: UserProfile;
   onStartTopic: (topic: string) => void;
+  onStartExam: (topic: string) => void;
 }
 
-const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) => {
+const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic, onStartExam }) => {
   const { trackEvent } = useGamification();
   const [goal, setGoal] = useState('');
   const [timeframe, setTimeframe] = useState('');
@@ -141,15 +142,18 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) =>
                 <h4 className="font-bold text-md text-brand-text mb-2">{getDayTitle(day.day, dayIndex)}</h4>
                 <ul className="space-y-2">
                   {day.activities.map((activity) => (
-                    <li key={activity.id} className="flex items-center gap-3 group bg-brand-primary p-3 rounded-lg">
-                      <span className="flex-1 text-sm text-brand-text">
-                        {activity.text}
-                      </span>
+                    <li key={activity.id} className="flex items-center gap-3 group bg-brand-primary p-2 rounded-lg">
                       <button onClick={() => toggleActivity(dayIndex, activity.id)} className="p-1" aria-label={`Status für ${activity.text} umschalten`}>
                           {activity.completed 
                            ? <CheckCircleIcon className="w-6 h-6 text-brand-accent" />
                            : <div className="w-6 h-6 rounded-full border-2 border-brand-secondary group-hover:border-brand-accent transition-colors" />
                           }
+                      </button>
+                      <span className="flex-1 text-sm text-brand-text">
+                        {activity.text}
+                      </span>
+                      <button onClick={() => onStartExam(activity.text)} title="Probeklausur zu diesem Thema starten" className="p-1.5 rounded-md hover:bg-brand-secondary/50 transition-colors opacity-0 group-hover:opacity-100">
+                        <DocumentCheckIcon className="w-5 h-5 text-brand-text-secondary" />
                       </button>
                     </li>
                   ))}

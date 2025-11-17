@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Part } from "@google/genai";
-import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt } from "../types";
+import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation } from "../types";
 import { createPersonaInstruction } from './persona';
 
 export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
@@ -441,14 +441,14 @@ Generiere jetzt das JSON-Objekt mit den Lernkarten.`;
     }
 }
 
-export async function generateInspirationPrompts(ageRange: string, subjects: string, style: string): Promise<InspirationPrompt[]> {
+export async function generateInspirationPrompts(ageRange: string, subjects: string, style: string, context?: DocumentContext | null): Promise<InspirationPrompt[]> {
     if (!process.env.API_KEY) {
         throw new Error("API_KEY environment variable not set");
     }
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
     // German adaptation of the user's provided prompt
-    const systemInstruction = `
+    let systemInstruction = `
 #KONTEXT:
 Du übernimmst die Rolle eines Experten für die Gestaltung von Lehrplänen für den Hausunterricht. Du hast tiefgreifendes Wissen in Pädagogik, Kinderentwicklung und effektiven Lehrstrategien für verschiedene Altersgruppen und Lernstile. Deine Aufgabe ist es, einem Elternteil oder einer Lehrkraft dabei zu helfen, nachdenklich stimmende, altersgerechte und fesselnde Anregungen zu generieren, um sinnvolle Unterrichtsstunden und Aktivitäten zu gestalten.
 
@@ -470,19 +470,53 @@ Die Anregungen sollten:
 - Stelle sicher, dass die Anregungen für die angegebene Ziel-Altersgruppe geeignet sind
 - Konzentriere dich auf Anregungen, die aktives Lernen und die Beteiligung der Schüler fördern
 - Vermeide übermäßig vereinfachte oder generische Anregungen, denen es an Tiefe oder Herausforderung mangelt
+`;
+    
+    let prompt = "Generiere jetzt die 13 Anregungen als JSON-Objekt basierend auf den bereitgestellten Nutzerinformationen.";
+    const parts: Part[] = [];
 
+    if (context) {
+        systemInstruction += `
+---
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT)
+
+**WICHTIG:** Deine generierten Lern-Ideen müssen sich **primär und direkt** auf den Inhalt des vom Nutzer hochgeladenen Dokuments stützen. Ignoriere die Felder für Altersgruppe, Fächer und Lernstil und leite alle relevanten Informationen aus dem Dokument ab.
+
+**DOKUMENTENNAME:** "${context.name}"
+`;
+        if (context.mimeType.startsWith('image/') && context.base64Data) {
+            parts.push({
+                inlineData: {
+                    mimeType: context.mimeType,
+                    data: context.base64Data,
+                },
+            });
+            systemInstruction += `\nDas Dokument ist ein Bild. Analysiere das Bild und erstelle Lern-Ideen basierend auf dem, was du siehst.`;
+        } else {
+            systemInstruction += `
+**INHALT:**
+\`\`\`
+${context.content}
+\`\`\`
+`;
+        }
+        systemInstruction += `---`;
+        prompt = `Generiere jetzt 13 Lern-Ideen als JSON-Objekt, die sich ausschließlich auf das bereitgestellte Dokument "${context.name}" beziehen.`
+    } else {
+        systemInstruction += `
 #INFORMATIONEN ÜBER DEN NUTZER:
 - Ziel-Altersgruppe für die Anregungen: ${ageRange}
 - Bevorzugte Fachgebiete: ${subjects}
 - Stil oder Philosophie des Hausunterrichts: ${style}
 `;
+    }
     
-    const prompt = "Generiere jetzt die 13 Anregungen als JSON-Objekt basierend auf den bereitgestellten Nutzerinformationen.";
+    parts.push({ text: prompt });
 
     try {
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
-            contents: prompt,
+            contents: { parts: parts },
             config: {
                 systemInstruction: systemInstruction,
                 responseMimeType: "application/json",
@@ -521,5 +555,153 @@ Die Anregungen sollten:
     } catch (error) {
         console.error("Error generating inspiration prompts:", error);
         throw new Error("Failed to generate inspiration prompts from the AI.");
+    }
+}
+
+export async function generateMockExam(topic: string, profile: UserProfile): Promise<{ questions: MockExamQuestion[] }> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+// FIX: Escaped backticks inside the template literal to prevent parsing errors.
+    const prompt = `
+# AUFGABE: PROBEKLAUSUR ERSTELLEN
+
+Deine Aufgabe ist es, eine Probeklausur zum Thema **"${topic}"** für ${profile.name} zu erstellen. Die Klausur soll das Wissen umfassend prüfen. Halte dich exakt an die folgenden Anweisungen:
+
+1.  **Anzahl der Fragen:** Erstelle genau **5 Fragen**.
+2.  **Fragetypen:** Mische die Fragetypen. Erstelle eine Kombination aus:
+    *   **Multiple-Choice-Fragen** (\\\`multiple-choice\\\`): Diese sollten eine klare Frage und 4 Antwortmöglichkeiten haben, von denen nur eine korrekt ist.
+    *   **Offene Fragen** (\\\`open-ended\\\`): Diese erfordern eine Antwort in eigenen Worten.
+3.  **Schwierigkeitsgrad:** Die Fragen sollten dem Niveau von ${profile.grade} entsprechen.
+4.  **Ausgabeformat:** Du musst die Ausgabe als einzelnes JSON-Objekt formatieren, das dem vorgegebenen Schema entspricht.
+
+Generiere jetzt die 5 Fragen für die Probeklausur zum Thema "${topic}".
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        questions: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    id: { type: Type.STRING, description: "Eine eindeutige ID für die Frage, z.B. 'q1'." },
+                                    question: { type: Type.STRING, description: "Der vollständige Fragetext." },
+                                    type: { type: Type.STRING, description: "'multiple-choice' oder 'open-ended'." },
+                                    options: {
+                                        type: Type.ARRAY,
+                                        description: "Ein Array von 4 Strings für Multiple-Choice-Optionen. Ansonsten weglassen.",
+                                        items: { type: Type.STRING }
+                                    }
+                                },
+                                required: ["id", "question", "type"]
+                            }
+                        }
+                    },
+                    required: ["questions"]
+                }
+            }
+        });
+
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString) as { questions: MockExamQuestion[] };
+
+    } catch (error) {
+        console.error("Error generating mock exam:", error);
+        throw new Error("Die KI konnte für dieses Thema keine Probeklausur erstellen. Bitte versuche es erneut.");
+    }
+}
+
+export async function evaluateMockExam(topic: string, userAnswers: UserAnswer[], questions: MockExamQuestion[], profile: UserProfile): Promise<ExamEvaluation> {
+     if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+// FIX: Escaped backticks inside the template literal to prevent parsing errors.
+    const prompt = `
+# AUFGABE: PROBEKLAUSUR AUSWERTEN
+
+Du bist GENIUS, der KI-Lerncoach. Deine Aufgabe ist es, die Antworten von ${profile.name} auf eine Probeklausur zum Thema **"${topic}"** fair und konstruktiv zu bewerten. Nutze deine pädagogische Expertise, um nicht nur zu benoten, sondern wertvolles, umsetzbares Feedback zu geben.
+
+**KONTEXT:**
+- **Thema:** ${topic}
+- **Fragen der Klausur:** ${JSON.stringify(questions)}
+- **Antworten des Nutzers:** ${JSON.stringify(userAnswers)}
+
+**ANWEISUNGEN FÜR DIE AUSWERTUNG (STRIKT BEFOLGEN):**
+
+1.  **Feedback pro Frage:**
+    *   Gehe jede Frage einzeln durch.
+    *   Vergleiche die Antwort des Nutzers mit der korrekten Antwort.
+    *   Bestimme, ob die Antwort korrekt ist (\\\`isCorrect: true/false\\\`).
+    *   Formuliere ein **kurzes, klares Feedback**. Erkläre bei falschen Antworten, was der Denkfehler war, und gib einen Hinweis zur richtigen Lösung. Bei richtigen Antworten, lobe die korrekte Anwendung des Wissens.
+
+2.  **Gesamt-Feedback:**
+    *   Basierend auf allen Antworten, formuliere ein **zusammenfassendes Feedback**. Beginne mit etwas Positivem und sprich dann Verbesserungspotenziale an. Halte den Ton motivierend und unterstützend.
+    *   Identifiziere **2-3 konkrete Stärken** (z.B. "Du hast ein gutes Verständnis für die Grundlagen von X.").
+    *   Identifiziere **2-3 konkrete Verbesserungsbereiche** (z.B. "Achte bei Berechnungen auf die Einheiten." oder "Wiederhole noch einmal die Definition von Y.").
+
+3.  **Bewertung:**
+    *   Berechne die Gesamtpunktzahl (\\\`overallScore\\\`) basierend auf der Anzahl der korrekten Antworten.
+
+4.  **Ausgabeformat:**
+    *   Die gesamte Auswertung **muss** als einzelnes JSON-Objekt zurückgegeben werden, das exakt dem Schema entspricht.
+
+Führe jetzt die detaillierte Auswertung durch.
+`;
+    
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        overallScore: { type: Type.INTEGER, description: "Anzahl der korrekten Antworten." },
+                        overallFeedback: { type: Type.STRING, description: "Motivierendes Gesamtfeedback." },
+                        feedbackPerQuestion: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    questionId: { type: Type.STRING },
+                                    question: { type: Type.STRING },
+                                    userAnswer: { type: Type.STRING },
+                                    isCorrect: { type: Type.BOOLEAN },
+                                    feedback: { type: Type.STRING, description: "Konstruktives Feedback zur spezifischen Antwort." }
+                                },
+                                required: ["questionId", "question", "userAnswer", "isCorrect", "feedback"]
+                            }
+                        },
+                        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        areasForImprovement: { type: Type.ARRAY, items: { type: Type.STRING } }
+                    },
+                    required: ["overallScore", "overallFeedback", "feedbackPerQuestion", "strengths", "areasForImprovement"]
+                }
+            }
+        });
+
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString) as ExamEvaluation;
+
+    } catch (error) {
+        console.error("Error evaluating mock exam:", error);
+        throw new Error("Die KI konnte die Klausur nicht auswerten. Bitte versuche es später erneut.");
     }
 }

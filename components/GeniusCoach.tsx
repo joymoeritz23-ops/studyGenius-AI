@@ -17,11 +17,12 @@ interface GeniusCoachProps {
   onSetDocumentContext: (doc: DocumentContext | null) => void;
   actionablePrompt: string | null;
   onActionablePromptHandled: () => void;
+  onStartExam: (topic: string) => void;
 }
 
 type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'asking_question' | 'evaluating' | 'summary' | 'finished';
 
-const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessionEnd, activeDocument, onSetDocumentContext, actionablePrompt, onActionablePromptHandled }) => {
+const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessionEnd, activeDocument, onSetDocumentContext, actionablePrompt, onActionablePromptHandled, onStartExam }) => {
   const { trackEvent } = useGamification();
   const { addNotification } = useNotifications();
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -156,6 +157,19 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
     const userInput = input;
     setInput('');
+    
+    // Command handling
+    if (userInput.startsWith('/starte_klausur')) {
+        const topic = userInput.replace('/starte_klausur', '').trim();
+        if (topic) {
+            addMessage('user', userInput);
+            addMessage('genius', `Verstanden! Ich bereite eine Probeklausur zum Thema **"${topic}"** für dich vor. Moment...`);
+            onStartExam(topic);
+        } else {
+            addMessage('genius', 'Um eine Klausur zu starten, gib bitte ein Thema an, z.B. `/starte_klausur Pyramiden im alten Ägypten`.');
+        }
+        return;
+    }
 
     if (sessionState === 'asking_question' && learningModule) {
       addMessage('user', userInput);
@@ -278,7 +292,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
   };
 
   const isInputDisabled = isLoading || (sessionState !== 'idle' && sessionState !== 'asking_question');
-  let placeholderText = 'Schreibe eine Nachricht...';
+  let placeholderText = 'Schreibe eine Nachricht oder /starte_klausur [Thema]';
   if (sessionState === 'asking_question') {
     placeholderText = 'Beantworte die Frage...';
   }

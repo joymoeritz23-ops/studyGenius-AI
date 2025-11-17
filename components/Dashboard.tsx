@@ -12,6 +12,7 @@ import HealthAdvisor from './HealthAdvisor';
 import ProfileSetup from './ProfileSetup';
 import QuickActions from './QuickActions';
 import InspirationHub from './InspirationHub';
+import MockExam from './MockExam';
 import { getProfile } from '../services/profileService';
 import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
 import { generateHealthTip } from '../services/geminiService';
@@ -36,6 +37,9 @@ const Dashboard: React.FC = () => {
   const [actionablePrompt, setActionablePrompt] = useState<string | null>(null);
   const [flashcardTopic, setFlashcardTopic] = useState<string | null>(null);
 
+  // --- State for Mock Exams ---
+  const [isExamActive, setIsExamActive] = useState(false);
+  const [examTopic, setExamTopic] = useState<string | null>(null);
 
   useEffect(() => {
     const checkProfile = async () => {
@@ -112,6 +116,16 @@ const Dashboard: React.FC = () => {
     document.getElementById('flashcards-section')?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handleStartExam = (topic: string) => {
+    setExamTopic(topic);
+    setIsExamActive(true);
+  };
+
+  const handleExamFinish = () => {
+    setIsExamActive(false);
+    setExamTopic(null);
+  };
+
   if (isLoadingProfile) {
     return (
       <div className="flex justify-center items-center min-h-screen text-brand-text-secondary">
@@ -145,51 +159,69 @@ const Dashboard: React.FC = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Main Content: AI Coach */}
-      <div className="lg:col-span-2" id="genius-coach-section">
-        <GeniusCoach 
+    <>
+      {isExamActive && examTopic && profile && (
+        <MockExam 
+          topic={examTopic}
           profile={profile}
-          activeTopic={activeLearningTopic} 
-          onSessionEnd={handleEndLearning}
-          activeDocument={activeDocument}
-          onSetDocumentContext={handleSetDocumentContext}
-          actionablePrompt={actionablePrompt}
-          onActionablePromptHandled={() => setActionablePrompt(null)}
+          onFinish={handleExamFinish}
         />
-      </div>
-
-      {/* Sidebar Content */}
-      <div className="flex flex-col gap-6">
-        <Stats profile={profile} gamificationState={gamificationState} />
-        <QuickActions />
-        <Gamification />
-        <HealthAdvisor
-          profile={profile}
-          tip={healthTip}
-          isLoading={isTipLoading}
-          onNewTipRequest={() => fetchHealthTip('GENERAL_WELLBEING')}
-        />
-        <InspirationHub onPromptAction={handleInspirationPromptAction} onFlashcardAction={handleInspirationFlashcardAction} />
-        <StudyPlanner profile={profile} onStartTopic={handleStartLearning} />
-        <div id="timer-section">
-          <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
-        </div>
-        <div id="flashcards-section">
-          <SmartFlashcards 
-            profile={profile} 
-            initialTopic={flashcardTopic}
-            onInitialTopicHandled={() => setFlashcardTopic(null)}
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Content: AI Coach */}
+        <div className="lg:col-span-2" id="genius-coach-section">
+          <GeniusCoach 
+            profile={profile}
+            activeTopic={activeLearningTopic} 
+            onSessionEnd={handleEndLearning}
+            activeDocument={activeDocument}
+            onSetDocumentContext={handleSetDocumentContext}
+            actionablePrompt={actionablePrompt}
+            onActionablePromptHandled={() => setActionablePrompt(null)}
+            onStartExam={handleStartExam}
           />
         </div>
-        <DocumentLibrary 
-          onSetDocumentContext={handleSetDocumentContext}
-          activeDocumentName={activeDocument?.name || null}
-        />
-        <GradeTracker />
-        <PersonaTester profile={profile}/>
+
+        {/* Sidebar Content */}
+        <div className="flex flex-col gap-6">
+          <Stats profile={profile} gamificationState={gamificationState} />
+          <QuickActions />
+          <Gamification />
+          <HealthAdvisor
+            profile={profile}
+            tip={healthTip}
+            isLoading={isTipLoading}
+            onNewTipRequest={() => fetchHealthTip('GENERAL_WELLBEING')}
+          />
+          <InspirationHub 
+            onPromptAction={handleInspirationPromptAction} 
+            onFlashcardAction={handleInspirationFlashcardAction}
+            onStartExam={handleStartExam}
+          />
+          <StudyPlanner 
+            profile={profile} 
+            onStartTopic={handleStartLearning}
+            onStartExam={handleStartExam}
+          />
+          <div id="timer-section">
+            <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
+          </div>
+          <div id="flashcards-section">
+            <SmartFlashcards 
+              profile={profile} 
+              initialTopic={flashcardTopic}
+              onInitialTopicHandled={() => setFlashcardTopic(null)}
+            />
+          </div>
+          <DocumentLibrary 
+            onSetDocumentContext={handleSetDocumentContext}
+            activeDocumentName={activeDocument?.name || null}
+          />
+          <GradeTracker />
+          <PersonaTester profile={profile}/>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

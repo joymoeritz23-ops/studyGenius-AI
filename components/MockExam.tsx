@@ -1,0 +1,268 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { generateMockExam, evaluateMockExam } from '../services/geminiService';
+import { saveExamResult } from '../services/examService';
+import type { MockExamQuestion, UserProfile, UserAnswer, ExamEvaluation } from '../types';
+import { SparklesIcon, XMarkIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon } from './icons';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+interface MockExamProps {
+    topic: string;
+    profile: UserProfile;
+    onFinish: () => void;
+}
+
+type ExamPhase = 'loading_questions' | 'in_progress' | 'evaluating' | 'results';
+
+const EXAM_DURATION_SECONDS = 10 * 60; // 10 minutes
+
+const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+};
+
+const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish }) => {
+    const [phase, setPhase] = useState<ExamPhase>('loading_questions');
+    const [questions, setQuestions] = useState<MockExamQuestion[]>([]);
+    const [userAnswers, setUserAnswers] = useState<UserAnswer[]>([]);
+    const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+    const [evaluation, setEvaluation] = useState<ExamEvaluation | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [timeLeft, setTimeLeft] = useState(EXAM_DURATION_SECONDS);
+
+    useEffect(() => {
+        const fetchQuestions = async () => {
+            try {
+                const data = await generateMockExam(topic, profile);
+                if (data.questions && data.questions.length > 0) {
+                    setQuestions(data.questions);
+                    setUserAnswers(data.questions.map(q => ({ questionId: q.id, answer: '' })));
+                    setPhase('in_progress');
+                } else {
+                    setError('Es konnten keine Fragen für dieses Thema generiert werden.');
+                    setPhase('results'); // Skip to end phase to show error
+                }
+            } catch (e) {
+                setError(e instanceof Error ? e.message : 'Ein unbekannter Fehler ist aufgetreten.');
+                setPhase('results');
+            }
+        };
+        fetchQuestions();
+    }, [topic, profile]);
+
+    useEffect(() => {
+        if (phase === 'in_progress') {
+            const timer = setInterval(() => {
+                setTimeLeft(prev => {
+                    if (prev <= 1) {
+                        clearInterval(timer);
+                        handleSubmit();
+                        return 0;
+                    }
+                    return prev - 1;
+                });
+            }, 1000);
+            return () => clearInterval(timer);
+        }
+    }, [phase]);
+
+
+    const handleAnswerChange = (answer: string) => {
+        const newAnswers = [...userAnswers];
+        newAnswers[currentQuestionIndex] = { ...newAnswers[currentQuestionIndex], answer };
+        setUserAnswers(newAnswers);
+    };
+
+    const nextQuestion = () => {
+        if (currentQuestionIndex < questions.length - 1) {
+            setCurrentQuestionIndex(prev => prev + 1);
+        }
+    };
+
+    const prevQuestion = () => {
+        if (currentQuestionIndex > 0) {
+            setCurrentQuestionIndex(prev => prev - 1);
+        }
+    };
+
+    const handleSubmit = async () => {
+        setPhase('evaluating');
+        try {
+            const result = await evaluateMockExam(topic, userAnswers, questions, profile);
+            setEvaluation(result);
+            await saveExamResult(topic, result.overallScore, questions.length, result);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Fehler bei der Auswertung.');
+        } finally {
+            setPhase('results');
+        }
+    };
+
+    const currentQuestion = questions[currentQuestionIndex];
+    const currentAnswer = userAnswers[currentQuestionIndex]?.answer || '';
+
+    const renderLoading = () => (
+        <div className="text-center">
+            <SparklesIcon className="w-12 h-12 text-brand-accent mx-auto animate-pulse mb-4" />
+            <h2 className="text-2xl font-bold">Probeklausur wird erstellt...</h2>
+            <p className="text-brand-text-secondary mt-2">GENIUS stellt gerade die perfekten Fragen zum Thema "{topic}" für dich zusammen.</p>
+        </div>
+    );
+
+    const renderInProgress = () => (
+        <>
+            <div className="flex justify-between items-center mb-4">
+                 <h2 className="text-2xl font-bold text-brand-text truncate pr-4">Klausur: {topic}</h2>
+                 <div className="flex items-center gap-2 bg-brand-primary/50 text-brand-text-secondary font-mono px-3 py-1.5 rounded-lg text-lg">
+                    <ClockIcon className="w-5 h-5"/>
+                    <span>{formatTime(timeLeft)}</span>
+                 </div>
+            </div>
+            
+            <div className="bg-brand-primary/30 p-6 rounded-lg mb-4 flex-grow">
+                <p className="text-sm text-brand-text-secondary mb-2">Frage {currentQuestionIndex + 1} von {questions.length}</p>
+                <p className="text-lg font-semibold text-brand-text mb-4">{currentQuestion.question}</p>
+                
+                {currentQuestion.type === 'multiple-choice' && (
+                    <div className="space-y-3">
+                        {currentQuestion.options?.map((option, index) => (
+                            <button key={index} onClick={() => handleAnswerChange(option)} className={`w-full text-left p-3 rounded-lg border-2 transition-colors ${currentAnswer === option ? 'bg-brand-accent/20 border-brand-accent' : 'bg-brand-surface border-brand-primary hover:border-brand-secondary'}`}>
+                                {option}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {currentQuestion.type === 'open-ended' && (
+                    <textarea
+                        value={currentAnswer}
+                        onChange={(e) => handleAnswerChange(e.target.value)}
+                        rows={5}
+                        className="w-full bg-brand-bg border border-brand-primary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text"
+                        placeholder="Deine Antwort..."
+                    />
+                )}
+            </div>
+
+            <div className="flex justify-between items-center">
+                <button onClick={prevQuestion} disabled={currentQuestionIndex === 0} className="flex items-center gap-2 p-3 rounded-lg hover:bg-brand-primary disabled:opacity-50">
+                    <ChevronLeftIcon className="w-5 h-5"/>
+                    Zurück
+                </button>
+                {currentQuestionIndex === questions.length - 1 ? (
+                    <button onClick={handleSubmit} className="bg-brand-accent text-brand-bg font-bold py-3 px-6 rounded-lg hover:bg-brand-accent-hover">
+                        Klausur abgeben
+                    </button>
+                ) : (
+                    <button onClick={nextQuestion} className="flex items-center gap-2 p-3 rounded-lg hover:bg-brand-primary">
+                        Weiter
+                        <ChevronRightIcon className="w-5 h-5"/>
+                    </button>
+                )}
+            </div>
+        </>
+    );
+    
+    const renderEvaluating = () => (
+         <div className="text-center">
+            <SparklesIcon className="w-12 h-12 text-brand-accent mx-auto animate-pulse mb-4" />
+            <h2 className="text-2xl font-bold">Wird ausgewertet...</h2>
+            <p className="text-brand-text-secondary mt-2">GENIUS korrigiert deine Antworten und erstellt dein persönliches Feedback.</p>
+        </div>
+    );
+
+    const renderResults = () => {
+         if (error) {
+            return (
+                <div className="text-center">
+                    <h2 className="text-2xl font-bold text-red-400 mb-4">Ein Fehler ist aufgetreten</h2>
+                    <p className="text-brand-text-secondary mb-6">{error}</p>
+                    <button onClick={onFinish} className="bg-brand-primary font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary">
+                        Schließen
+                    </button>
+                </div>
+            );
+        }
+
+        if (!evaluation) return renderEvaluating(); // Should not happen if error is not set
+
+        const scorePercentage = (evaluation.overallScore / questions.length) * 100;
+
+        return (
+            <div className="animate-fade-in">
+                <h2 className="text-3xl font-bold text-center mb-2">Auswertung für "{topic}"</h2>
+                 <div className="text-center mb-6">
+                    <p className="text-6xl font-bold text-brand-accent">{scorePercentage.toFixed(0)}%</p>
+                    <p className="text-brand-text-secondary">({evaluation.overallScore} / {questions.length} richtig)</p>
+                </div>
+                
+                <div className="bg-brand-primary/30 p-4 rounded-lg mb-6">
+                    <h3 className="font-bold text-lg mb-2 text-brand-text">💡 Gesamt-Feedback von GENIUS</h3>
+                    <div className="prose prose-sm prose-invert max-w-none">
+                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{evaluation.overallFeedback}</ReactMarkdown>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div className="bg-green-500/10 p-4 rounded-lg">
+                         <h3 className="font-bold mb-2 text-green-300">👍 Deine Stärken</h3>
+                         <ul className="list-disc list-inside space-y-1 text-sm text-green-200">
+                            {evaluation.strengths.map((item, i) => <li key={i}>{item}</li>)}
+                        </ul>
+                    </div>
+                     <div className="bg-yellow-500/10 p-4 rounded-lg">
+                         <h3 className="font-bold mb-2 text-yellow-300">🚀 Verbesserungspotenzial</h3>
+                         <ul className="list-disc list-inside space-y-1 text-sm text-yellow-200">
+                            {evaluation.areasForImprovement.map((item, i) => <li key={i}>{item}</li>)}
+                        </ul>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 className="font-bold text-lg mb-4 text-brand-text">Detaillierte Auswertung</h3>
+                    <div className="space-y-4">
+                        {evaluation.feedbackPerQuestion.map(fb => (
+                            <div key={fb.questionId} className={`p-4 rounded-lg border-l-4 ${fb.isCorrect ? 'border-green-400 bg-green-500/10' : 'border-red-400 bg-red-500/10'}`}>
+                                <p className="font-semibold">{fb.question}</p>
+                                <p className="text-sm italic my-2 text-brand-text-secondary">Deine Antwort: "{fb.userAnswer || 'Keine Antwort'}"</p>
+                                <p className="text-sm">{fb.feedback}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="text-center mt-8">
+                     <button onClick={onFinish} className="bg-brand-primary font-bold py-3 px-8 rounded-lg hover:bg-brand-secondary">
+                        Klausur beenden
+                    </button>
+                </div>
+            </div>
+        );
+    };
+
+    const renderPhase = () => {
+        switch (phase) {
+            case 'loading_questions': return renderLoading();
+            case 'in_progress': return renderInProgress();
+            case 'evaluating': return renderEvaluating();
+            case 'results': return renderResults();
+            default: return null;
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 bg-brand-bg/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+            <div className="w-full max-w-4xl bg-brand-surface rounded-2xl shadow-2xl p-8 flex flex-col max-h-[90vh]">
+                <button onClick={onFinish} className="absolute top-4 right-4 p-2 rounded-full hover:bg-brand-primary" aria-label="Klausur schließen">
+                    <XMarkIcon className="w-6 h-6"/>
+                </button>
+                <div className="overflow-y-auto flex-grow pr-4 -mr-4">
+                  {renderPhase()}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default MockExam;

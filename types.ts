@@ -147,3 +147,41 @@ export interface InspirationPrompt {
     ageRange: string;
     skills: string[];
 }
+
+// --- New types for Mock Exams ---
+export interface MockExamQuestion {
+    id: string;
+    question: string;
+    type: 'multiple-choice' | 'open-ended';
+    options?: string[]; // For multiple-choice
+}
+
+export interface UserAnswer {
+    questionId: string;
+    answer: string;
+}
+
+export interface QuestionFeedback {
+    questionId: string;
+    question: string;
+    userAnswer: string;
+    isCorrect: boolean;
+    feedback: string;
+}
+
+export interface ExamEvaluation {
+    overallScore: number;
+    overallFeedback: string;
+    feedbackPerQuestion: QuestionFeedback[];
+    strengths: string[];
+    areasForImprovement: string[];
+}
+
+export interface MockExamResult {
+  id?: number;
+  created_at?: string;
+  topic: string;
+  score: number;
+  total_questions: number;
+  evaluation: ExamEvaluation;
+}

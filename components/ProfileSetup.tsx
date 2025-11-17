@@ -46,6 +46,16 @@ CREATE TABLE IF NOT EXISTS flashcards (
   deck_id BIGINT NOT NULL REFERENCES flashcard_decks(id) ON DELETE CASCADE
 );
 
+-- Erstellt die Tabelle zum Speichern der Probeklausur-Ergebnisse
+CREATE TABLE IF NOT EXISTS mock_exam_results (
+  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  topic TEXT NOT NULL,
+  score INT NOT NULL,
+  total_questions INT NOT NULL,
+  evaluation JSONB -- Speichert die detaillierte Auswertung als JSON
+);
+
 -- Erstellt den Storage Bucket für die Datei-Uploads.
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('user_profile_documents', 'user_profile_documents', TRUE)
@@ -68,6 +78,10 @@ ON flashcard_decks FOR ALL USING (TRUE) WITH CHECK (TRUE);
 ALTER TABLE flashcards ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Public Anon R/W for flashcards"
 ON flashcards FOR ALL USING (TRUE) WITH CHECK (TRUE);
+
+ALTER TABLE mock_exam_results ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public Anon R/W for mock_exam_results"
+ON mock_exam_results FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 CREATE POLICY "Public Anon R/W for storage bucket"
 ON storage.objects FOR ALL

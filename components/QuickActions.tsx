@@ -1,10 +1,10 @@
 
 import React from 'react';
-import { PlayIcon, DocumentAddIcon, CollectionIcon } from './icons';
+import { PlayCircleIcon, DocumentAddIcon, CollectionIcon } from './icons';
 
 const QuickActions: React.FC = () => {
     const actions = [
-        { label: 'Lernsession starten', icon: PlayIcon, action: () => console.log('Start Learning') },
+        { label: 'Lernsession starten', icon: PlayCircleIcon, action: () => console.log('Start Learning') },
         { label: 'Neue Notiz', icon: DocumentAddIcon, action: () => console.log('New Note') },
         { label: 'Karteikarten', icon: CollectionIcon, action: () => console.log('Flashcards') },
     ];

@@ -65,25 +65,31 @@ ON CONFLICT (id) DO NOTHING;
 -- SICHERHEITS-RICHTLINIEN (ROW LEVEL SECURITY)
 -- Führen Sie diesen Abschnitt nur aus, wenn Sie die Sicherheitseinstellungen zum ersten Mal vornehmen.
 ALTER TABLE userprofildocument ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for userprofildocument" ON userprofildocument;
 CREATE POLICY "Public Anon R/W for userprofildocument"
 ON userprofildocument FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for profiles" ON profiles;
 CREATE POLICY "Public Anon R/W for profiles"
 ON profiles FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 ALTER TABLE flashcard_decks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for flashcard_decks" ON flashcard_decks;
 CREATE POLICY "Public Anon R/W for flashcard_decks"
 ON flashcard_decks FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 ALTER TABLE flashcards ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for flashcards" ON flashcards;
 CREATE POLICY "Public Anon R/W for flashcards"
 ON flashcards FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 ALTER TABLE mock_exam_results ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for mock_exam_results" ON mock_exam_results;
 CREATE POLICY "Public Anon R/W for mock_exam_results"
 ON mock_exam_results FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
+DROP POLICY IF EXISTS "Public Anon R/W for storage bucket" ON storage.objects;
 CREATE POLICY "Public Anon R/W for storage bucket"
 ON storage.objects FOR ALL
 USING (bucket_id = 'user_profile_documents')

@@ -6,10 +6,15 @@ export interface ChatMessage {
     isError?: boolean;
 }
 
-export interface Todo {
-  id: number;
+export interface PlanActivity {
+  id: string;
   text: string;
   completed: boolean;
+}
+
+export interface PlanDay {
+  day: string;
+  activities: PlanActivity[];
 }
 
 export interface GradeItem {
@@ -33,4 +38,23 @@ export interface Subject {
 export interface Flashcard {
   question: string;
   answer: string;
+}
+
+// --- New types for guided learning sessions ---
+
+export interface TestQuestion {
+  question: string;
+}
+
+export interface Chapter {
+  title: string;
+  content: string; // Markdown formatted content
+  testQuestions: TestQuestion[];
+}
+
+export interface LearningModule {
+  topic: string;
+  introduction: string;
+  chapters: Chapter[];
+  summary: string;
 }

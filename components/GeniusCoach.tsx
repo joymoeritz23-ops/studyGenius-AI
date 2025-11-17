@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { ChatMessage, LearningModule, DocumentContext, UserProfile } from '../types';
-import { generateResponse, generateLearningModule, generateMasterclass, generateFlashcardsFromMasterclass } from '../services/geminiService';
+import type { ChatMessage, LearningModule, DocumentContext, UserProfile, FollowUpSuggestion } from '../types';
+import { generateResponse, generateLearningModule, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
-import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon } from './icons';
+import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 import { useNotifications } from './Notifications';
 
@@ -37,6 +37,11 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const [lastMasterclass, setLastMasterclass] = useState<{ topic: string, content: string } | null>(null);
   const [isGeneratingCards, setIsGeneratingCards] = useState(false);
 
+  // State for "Deepthink & Cyberboost" interactive feedback
+  const [isAwaitingFeedback, setIsAwaitingFeedback] = useState(false);
+  const [followUpSuggestions, setFollowUpSuggestions] = useState<FollowUpSuggestion[]>([]);
+  const [lastLessonChunkForFeedback, setLastLessonChunkForFeedback] = useState<string | null>(null);
+
   // Guided learning session state
   const [sessionState, setSessionState] = useState<SessionState>('idle');
   const [learningModule, setLearningModule] = useState<LearningModule | null>(null);
@@ -54,6 +59,17 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       startLearningSession(activeTopic);
     }
   }, [activeTopic, sessionState]);
+  
+  // Effect for fetching follow-up suggestions
+  useEffect(() => {
+    if (lastLessonChunkForFeedback) {
+      const getSuggestions = async () => {
+        const { suggestions } = await generateFollowUpSuggestions(lastLessonChunkForFeedback, profile);
+        setFollowUpSuggestions(suggestions);
+      };
+      getSuggestions();
+    }
+  }, [lastLessonChunkForFeedback, profile]);
 
   const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
     setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
@@ -115,23 +131,16 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     const advanceSession = async () => {
       if (sessionState === 'chapter_content') {
         const chapter = learningModule.chapters[currentChapterIndex];
-        addMessage('genius', `### Kapitel ${currentChapterIndex + 1}: ${chapter.title}\n\n${chapter.content}`);
+        const chapterContent = `### Kapitel ${currentChapterIndex + 1}: ${chapter.title}\n\n${chapter.content}`;
+        addMessage('genius', chapterContent);
         
-        if (chapter.testQuestions.length > 0) {
-          setCurrentQuestionIndex(0);
-          setSessionState('asking_question');
-        } else {
-          // No questions, move to next chapter or summary
-          const nextChapter = currentChapterIndex + 1;
-          if (nextChapter < learningModule.chapters.length) {
-            setCurrentChapterIndex(nextChapter);
-            // State remains 'chapter_content' to trigger this effect again for the next chapter
-          } else {
-            setSessionState('summary');
-          }
-        }
+        // Trigger feedback module for the chapter content
+        setLastLessonChunkForFeedback(chapterContent);
+        setIsAwaitingFeedback(true);
+
+        // This will now pause here. The user's feedback ("I understood") will advance the state.
       } else if (sessionState === 'asking_question') {
-        const question = learningModule.chapters[currentChapterIndex].testQuestions[currentQuestionIndex];
+        const question = learningModule.chapters[currentChapterIndex].testQuestions[currentQuestionIndex].question;
         addMessage('genius', `**Wissens-Check:** ${question.question}`);
       } else if (sessionState === 'summary') {
         addMessage('genius', `### Zusammenfassung\n\n${learningModule.summary}`);
@@ -184,6 +193,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
       const feedback = await generateResponse(evalPrompt, profile);
       addMessage('genius', feedback);
 
+      // After evaluation, we re-trigger the feedback mechanism for the next step
       const nextQuestion = currentQuestionIndex + 1;
       if (nextQuestion < learningModule.chapters[currentChapterIndex].testQuestions.length) {
         setCurrentQuestionIndex(nextQuestion);
@@ -218,11 +228,50 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
       const responseText = await generateMasterclass(userInput, profile, activeDocument);
       addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
       setLastMasterclass({ topic: userInput, content: responseText });
+      setLastLessonChunkForFeedback(responseText); // Prepare for feedback
+      setIsAwaitingFeedback(true); // Activate feedback module
     } catch (error) {
       addMessage('genius', 'Entschuldigung, die Masterclass konnte nicht erstellt werden. Bitte versuche es später noch einmal.', true);
     } finally {
       setIsLoading(false);
     }
+  };
+  
+  // --- "Deepthink & Cyberboost" handlers ---
+  const resetFeedbackState = () => {
+    setIsAwaitingFeedback(false);
+    setFollowUpSuggestions([]);
+    setLastLessonChunkForFeedback(null);
+  };
+
+  const handleUnderstood = () => {
+    resetFeedbackState();
+    addMessage('user', "(Ich habe den Inhalt verstanden)");
+    addMessage('genius', "Super! Das freut mich zu hören. Womit möchtest du weitermachen?");
+     if (learningModule) { // Advance learning session if active
+        const chapter = learningModule.chapters[currentChapterIndex];
+        if (chapter.testQuestions.length > 0 && currentQuestionIndex < chapter.testQuestions.length) {
+            setSessionState('asking_question');
+        } else {
+            const nextChapter = currentChapterIndex + 1;
+            if (nextChapter < learningModule.chapters.length) {
+                setCurrentChapterIndex(nextChapter);
+                setSessionState('chapter_content');
+            } else {
+                setSessionState('summary');
+            }
+        }
+    }
+  };
+
+  const handleNotUnderstood = () => {
+    resetFeedbackState();
+    sendProgrammaticMessage("Das habe ich noch nicht ganz verstanden. Kannst du es bitte anders erklären oder auf einen bestimmten Punkt genauer eingehen?");
+  };
+
+  const handleSuggestionClick = (prompt: string) => {
+    resetFeedbackState();
+    sendProgrammaticMessage(prompt);
   };
 
   const handleGenerateCardsFromMasterclass = async () => {
@@ -233,18 +282,17 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
       const { cards } = await generateFlashcardsFromMasterclass(lastMasterclass.content, lastMasterclass.topic, profile);
       if (cards && cards.length > 0) {
         const deckName = `Masterclass: ${lastMasterclass.topic}`;
-        // FIX: The saveFlashcards function expects a third argument for Feynman data, which is null for standard cards.
         await saveFlashcards(deckName, cards, null);
         addNotification('Erfolg!', `Ein neues Lernkarten-Deck "${deckName}" wurde erstellt und gespeichert.`);
         trackEvent('flashcards_generated');
       } else {
-        addNotification('Fehler', 'Es konnten keine Lernkarten aus dieser Lektion extrahiert werden.', 'level'); // using level for red color, not ideal
+        addNotification('Fehler', 'Es konnten keine Lernkarten aus dieser Lektion extrahiert werden.', 'level');
       }
     } catch (error) {
        addNotification('Fehler', error instanceof Error ? error.message : 'Unbekannter Fehler beim Erstellen der Karten.', 'level');
     } finally {
       setIsGeneratingCards(false);
-      setLastMasterclass(null); // Action can only be done once
+      setLastMasterclass(null); 
     }
   };
 
@@ -290,13 +338,22 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     }
   };
 
-  const isInputDisabled = isLoading || (sessionState !== 'idle' && sessionState !== 'asking_question');
+  const isInputDisabled = isLoading || isAwaitingFeedback || (sessionState !== 'idle' && sessionState !== 'asking_question');
   let placeholderText = 'Schreibe eine Nachricht oder /starte_klausur [Thema]';
   if (sessionState === 'asking_question') {
     placeholderText = 'Beantworte die Frage...';
+  } else if (isAwaitingFeedback) {
+    placeholderText = 'Bitte wähle eine der obigen Optionen...';
   }
 
   const ContextIcon = activeDocument?.mimeType.startsWith('image/') ? PhotoIcon : PaperClipIcon;
+
+  const suggestionIcons: Record<FollowUpSuggestion['icon'], React.FC<{className?: string}>> = {
+    simplify: LightBulbIcon,
+    example: BeakerIcon,
+    relation: SparklesIcon,
+    pitfall: AcademicCapIcon,
+  };
 
   return (
     <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px]">
@@ -327,15 +384,13 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
                 )}
                 <div className={`max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-primary text-brand-text rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-bg text-brand-text rounded-bl-none')}`}>
                    <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-headings:my-2">
-                      {/* FIX: Use the imported name 'remarkGfm' instead of 'gfm'. */}
 <ReactMarkdown remarkPlugins={[remarkGfm]}>
                         {msg.text}
                       </ReactMarkdown>
                     </div>
                 </div>
               </div>
-              {/* After-message action button for Masterclass */}
-              {lastMasterclass && msg.sender === 'genius' && msg.text === lastMasterclass.content && (
+              {lastMasterclass && msg.sender === 'genius' && msg.text === lastMasterclass.content && !isAwaitingFeedback && (
                 <div className="flex justify-start mt-2">
                     <div className="w-8 flex-shrink-0 mr-3"></div>
                     <button 
@@ -350,7 +405,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
               )}
             </div>
           ))}
-          {isLoading && (
+          {isLoading && !isAwaitingFeedback && (
              <div className="flex items-start gap-3 justify-start">
                <GeniusLogoIcon className="w-8 h-8 flex-shrink-0"/>
                <div className="max-w-md lg:max-w-lg px-4 py-3 rounded-xl bg-brand-bg text-brand-text rounded-bl-none">
@@ -365,6 +420,39 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
           <div ref={messagesEndRef} />
         </div>
       </div>
+
+       {isAwaitingFeedback && (
+        <div className="p-4 border-t border-brand-primary animate-fade-in">
+          <div className="bg-brand-primary/50 p-3 rounded-lg">
+            <h4 className="text-sm font-bold text-center text-brand-text mb-3">🧠 Deepthink & Cyberboost</h4>
+            <div className="flex justify-center gap-3 mb-3">
+              <button onClick={handleUnderstood} className="flex-1 flex items-center justify-center gap-2 bg-green-500/20 text-green-300 font-semibold py-2 px-4 rounded-lg hover:bg-green-500/30 transition-colors">
+                <ThumbUpIcon className="w-5 h-5" /> Verstanden
+              </button>
+              <button onClick={handleNotUnderstood} className="flex-1 flex items-center justify-center gap-2 bg-yellow-500/20 text-yellow-300 font-semibold py-2 px-4 rounded-lg hover:bg-yellow-500/30 transition-colors">
+                <ThumbDownIcon className="w-5 h-5" /> Anders erklären
+              </button>
+            </div>
+             <div className="border-t border-brand-secondary/50 pt-3">
+              {followUpSuggestions.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {followUpSuggestions.map((s, i) => {
+                    const Icon = suggestionIcons[s.icon] || SparklesIcon;
+                    return (
+                      <button key={i} onClick={() => handleSuggestionClick(s.prompt)} className="text-left text-sm flex items-start gap-2 p-2 rounded-lg hover:bg-brand-secondary/30 transition-colors">
+                        <Icon className="w-4 h-4 text-brand-accent flex-shrink-0 mt-0.5" />
+                        <span>{s.prompt}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                 <div className="text-center text-xs text-brand-text-secondary">Generiere Vorschläge...</div>
+              )}
+             </div>
+          </div>
+        </div>
+      )}
 
       <div className="p-4 border-t border-brand-primary">
         {activeDocument && (

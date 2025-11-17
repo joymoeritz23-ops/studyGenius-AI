@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Part } from "@google/genai";
-import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard } from "../types";
+import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion } from "../types";
 import { createPersonaInstruction } from './persona';
 
 export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
@@ -374,7 +374,7 @@ Folge exakt diesem schrittweisen Vorgehen, um die Masterclass zu leiten:
 
 6.  **Biete Ressourcen für weiterführendes Lernen**: Schlage (fiktive oder echte) Bücher, Artikel oder Online-Kurse vor, die ${profile.name} erkunden kann.
 
-7.  **Zusammenfassen und Reflektieren**: Schließe die Lektion mit einer Zusammenfassung der wichtigsten Punkte ab und ermutige ${profile.name} zur Reflexion.
+7.  **Zusammenfassen und Reflektieren**: Schließe die Lektion mit einer Zusammenfassung der wichtigsten Punkte ab und ermutige ${profile.name} zur Reflektion.
 
 Beginne jetzt mit dem ersten Schritt, der Einführung in die Grundlagen. Halte dich strikt an die Formatierungs-Richtlinien deiner Persönlichkeit.
 ---
@@ -802,5 +802,73 @@ export async function generateFeynmanCard(concept: string, topic: string, profil
     } catch (error) {
         console.error(`Error generating Feynman card for "${concept}":`, error);
         throw new Error(`Die KI konnte keine Feynman-Karte für "${concept}" erstellen.`);
+    }
+}
+
+export async function generateFollowUpSuggestions(lessonContent: string, profile: UserProfile): Promise<{ suggestions: FollowUpSuggestion[] }> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    // Use a minimal persona for this specific, structured task
+    const systemInstruction = `Du bist ein hilfreicher Lernassistent. Deine Aufgabe ist es, aus einem Lektionstext kontextbezogene Vorschläge zur Vertiefung zu generieren.`;
+    
+    const prompt = `# AUFGABE: INTERAKTIVE LERN-VORSCHLÄGE GENERIEREN
+
+Analysiere den folgenden Lektionstext, den du einem Schüler gegeben hast. Deine Aufgabe ist es, 3-4 kontextbezogene "Deep Dive"-Vorschläge zu erstellen, die dem Schüler helfen, sein Verständnis zu vertiefen.
+
+**LEKTIONSTEXT:**
+---
+${lessonContent}
+---
+
+**ANWEISUNGEN:**
+1.  Identifiziere die Schlüsselkonzepte, komplexesten Teile oder wichtigsten Anwendungen im Text.
+2.  Erstelle daraus 3-4 kurze, handlungsorientierte Vorschläge als Fragen oder Aufforderungen in deutscher Sprache.
+3.  Kategorisiere jeden Vorschlag mit einem der folgenden Typen:
+    *   'simplify': Wenn der Vorschlag darum bittet, etwas einfacher zu erklären.
+    *   'example': Wenn der Vorschlag nach einem konkreten Beispiel oder einer Anwendung fragt.
+    *   'relation': Wenn der Vorschlag die Verbindung zu einem anderen Thema herstellt.
+    *   'pitfall': Wenn der Vorschlag nach häufigen Fehlern oder Missverständnissen fragt.
+4.  Gib das Ergebnis als einzelnes JSON-Objekt zurück.
+
+**Beispiel für einen Vorschlag:**
+{ "prompt": "Gib mir ein Alltags-Beispiel für die Osmose.", "icon": "example" }`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        suggestions: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    prompt: { type: Type.STRING },
+                                    icon: { type: Type.STRING }
+                                },
+                                required: ["prompt", "icon"]
+                            }
+                        }
+                    },
+                    required: ["suggestions"]
+                }
+            }
+        });
+
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString) as { suggestions: FollowUpSuggestion[] };
+
+    } catch (error) {
+        console.error("Error generating follow-up suggestions:", error);
+        // Return an empty array on failure to not break the UI
+        return { suggestions: [] };
     }
 }

@@ -195,3 +195,9 @@ export interface MockExamResult {
   total_questions: number;
   evaluation: ExamEvaluation;
 }
+
+// --- New types for "Deepthink & Cyberboost" interactive feedback ---
+export interface FollowUpSuggestion {
+    prompt: string;
+    icon: 'simplify' | 'example' | 'relation' | 'pitfall';
+}

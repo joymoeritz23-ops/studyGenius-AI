@@ -6,6 +6,7 @@ const XP_PER_EVENT: Record<GamificationEvent, number> = {
     work_session_completed: 25,
     flashcards_generated: 15,
     guided_session_completed: 50,
+    test_simulation_completed: 75,
 };
 
 const achievementDefinitions: AchievementDefinition[] = [
@@ -14,6 +15,7 @@ const achievementDefinitions: AchievementDefinition[] = [
     { id: 'focused', name: 'Fokussiert', description: 'Schließe deine erste Arbeits-Session ab.', condition: state => state.stats.workSessionsCompleted >= 1, xp: 50 },
     { id: 'quick_learner', name: 'Schnell-Lerner', description: 'Generiere deine ersten Karteikarten.', condition: state => state.stats.flashcardsGenerated >= 1, xp: 30 },
     { id: 'guided_explorer', name: 'Geführter Entdecker', description: 'Schließe deine erste geführte Lerneinheit ab.', condition: state => state.stats.guidedSessionsCompleted >= 1, xp: 75 },
+    { id: 'test_ready', name: 'Prüfungs-Bereit', description: 'Schließe deine erste Test-Simulation ab.', condition: state => state.stats.testSimulationsCompleted >= 1, xp: 100 },
     { id: 'on_fire', name: 'On Fire!', description: 'Erreiche einen Lern-Streak von 3 Tagen.', condition: state => state.currentStreak >= 3, xp: 150 },
     { id: 'unstoppable', name: 'Unaufhaltsam', description: 'Erreiche einen Lern-Streak von 7 Tagen.', condition: state => state.currentStreak >= 7, xp: 300 },
     { id: 'level_5', name: 'Level 5!', description: 'Erreiche Level 5.', condition: state => state.level >= 5, xp: 250 },
@@ -41,6 +43,7 @@ export class GamificationService {
                 workSessionsCompleted: 0,
                 flashcardsGenerated: 0,
                 guidedSessionsCompleted: 0,
+                testSimulationsCompleted: 0,
             },
         };
     }
@@ -57,6 +60,10 @@ export class GamificationService {
                     .map(def => ({ id: def.id, unlocked: false }));
                 if (missingAchievements.length > 0) {
                     parsed.achievements.push(...missingAchievements);
+                }
+                // Ensure new stats are present
+                if (!parsed.stats.testSimulationsCompleted) {
+                    parsed.stats.testSimulationsCompleted = 0;
                 }
                 return parsed;
             }
@@ -127,6 +134,7 @@ export class GamificationService {
             case 'work_session_completed': this.state.stats.workSessionsCompleted++; break;
             case 'flashcards_generated': this.state.stats.flashcardsGenerated++; break;
             case 'guided_session_completed': this.state.stats.guidedSessionsCompleted++; break;
+            case 'test_simulation_completed': this.state.stats.testSimulationsCompleted++; break;
         }
 
         // Add XP

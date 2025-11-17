@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { generateMockExam, evaluateMockExam } from '../services/geminiService';
+import { generateMockExam, evaluateExamAndCategorizeErrors } from '../services/geminiService';
 import { saveExamResult } from '../services/examService';
-import type { MockExamQuestion, UserProfile, UserAnswer, ExamEvaluation } from '../types';
+import type { MockExamQuestion, UserProfile, UserAnswer, ExamEvaluation, TestPerformanceLevel, LevelConfig } from '../types';
 import { SparklesIcon, XMarkIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CalendarDaysIcon, BrainCircuitIcon } from './icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { useGamification } from '../hooks/useGamification';
 
 interface MockExamProps {
     topic: string;
     profile: UserProfile;
+    level: LevelConfig;
     onFinish: () => void;
     onGeneratePlanFromResults: (topics: string[]) => void;
     onGenerateFlashcardsFromResults: (topics: string[]) => void;
@@ -16,22 +18,21 @@ interface MockExamProps {
 
 type ExamPhase = 'loading_questions' | 'in_progress' | 'evaluating' | 'results';
 
-const EXAM_DURATION_SECONDS = 10 * 60; // 10 minutes
-
 const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGeneratePlanFromResults, onGenerateFlashcardsFromResults }) => {
+const MockExam: React.FC<MockExamProps> = ({ topic, profile, level, onFinish, onGeneratePlanFromResults, onGenerateFlashcardsFromResults }) => {
+    const { trackEvent } = useGamification();
     const [phase, setPhase] = useState<ExamPhase>('loading_questions');
     const [questions, setQuestions] = useState<MockExamQuestion[]>([]);
     const [userAnswers, setUserAnswers] = useState<UserAnswer[]>([]);
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
     const [evaluation, setEvaluation] = useState<ExamEvaluation | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [timeLeft, setTimeLeft] = useState(EXAM_DURATION_SECONDS);
+    const [timeLeft, setTimeLeft] = useState(level.timeLimit || 0);
     const [actionTaken, setActionTaken] = useState<{ plan: boolean, cards: boolean }>({ plan: false, cards: false });
 
     useEffect(() => {
@@ -55,7 +56,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     }, [topic, profile]);
 
     useEffect(() => {
-        if (phase === 'in_progress') {
+        if (phase === 'in_progress' && level.timeLimit !== null) {
             const timer = setInterval(() => {
                 setTimeLeft(prev => {
                     if (prev <= 1) {
@@ -68,7 +69,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
             }, 1000);
             return () => clearInterval(timer);
         }
-    }, [phase]);
+    }, [phase, level.timeLimit]);
 
 
     const handleAnswerChange = (answer: string) => {
@@ -92,8 +93,9 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     const handleSubmit = async () => {
         setPhase('evaluating');
         try {
-            const result = await evaluateMockExam(topic, userAnswers, questions, profile);
+            const result = await evaluateExamAndCategorizeErrors(topic, userAnswers, questions, profile);
             setEvaluation(result);
+            trackEvent('test_simulation_completed');
             await saveExamResult(topic, result.overallScore, questions.length, result);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Fehler bei der Auswertung.');
@@ -106,7 +108,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     const currentAnswer = userAnswers[currentQuestionIndex]?.answer || '';
 
     const renderLoading = () => (
-        <div className="text-center">
+        <div className="text-center p-8">
             <SparklesIcon className="w-12 h-12 text-brand-accent mx-auto animate-pulse mb-4" />
             <h2 className="text-2xl font-bold">Probeklausur wird erstellt...</h2>
             <p className="text-brand-text-secondary mt-2">GENIUS stellt gerade die perfekten Fragen zum Thema "{topic}" für dich zusammen.</p>
@@ -115,15 +117,17 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
 
     const renderInProgress = () => (
         <>
-            <div className="flex justify-between items-center mb-4">
-                 <h2 className="text-2xl font-bold text-brand-text truncate pr-4">Klausur: {topic}</h2>
-                 <div className="flex items-center gap-2 bg-brand-primary/50 text-brand-text-secondary font-mono px-3 py-1.5 rounded-lg text-lg">
-                    <ClockIcon className="w-5 h-5"/>
-                    <span>{formatTime(timeLeft)}</span>
-                 </div>
+            <div className="flex justify-between items-center mb-4 p-8 pb-4">
+                 <h2 className="text-2xl font-bold text-brand-text truncate pr-4">Test: {topic}</h2>
+                 {level.timeLimit !== null && (
+                    <div className="flex items-center gap-2 bg-brand-primary/50 text-brand-text-secondary font-mono px-3 py-1.5 rounded-lg text-lg">
+                        <ClockIcon className="w-5 h-5"/>
+                        <span>{formatTime(timeLeft)}</span>
+                    </div>
+                 )}
             </div>
             
-            <div className="bg-brand-primary/30 p-6 rounded-lg mb-4 flex-grow">
+            <div className="bg-brand-primary/30 p-8 rounded-lg mb-4 flex-grow">
                 <p className="text-sm text-brand-text-secondary mb-2">Frage {currentQuestionIndex + 1} von {questions.length}</p>
                 <p className="text-lg font-semibold text-brand-text mb-4">{currentQuestion.question}</p>
                 
@@ -148,14 +152,14 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
                 )}
             </div>
 
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center p-8 pt-4">
                 <button onClick={prevQuestion} disabled={currentQuestionIndex === 0} className="flex items-center gap-2 p-3 rounded-lg hover:bg-brand-primary disabled:opacity-50">
                     <ChevronLeftIcon className="w-5 h-5"/>
                     Zurück
                 </button>
                 {currentQuestionIndex === questions.length - 1 ? (
                     <button onClick={handleSubmit} className="bg-brand-accent text-brand-bg font-bold py-3 px-6 rounded-lg hover:bg-brand-accent-hover">
-                        Klausur abgeben
+                        Test abgeben
                     </button>
                 ) : (
                     <button onClick={nextQuestion} className="flex items-center gap-2 p-3 rounded-lg hover:bg-brand-primary">
@@ -168,7 +172,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     );
     
     const renderEvaluating = () => (
-         <div className="text-center">
+         <div className="text-center p-8">
             <SparklesIcon className="w-12 h-12 text-brand-accent mx-auto animate-pulse mb-4" />
             <h2 className="text-2xl font-bold">Wird ausgewertet...</h2>
             <p className="text-brand-text-secondary mt-2">GENIUS korrigiert deine Antworten und erstellt dein persönliches Feedback.</p>
@@ -178,7 +182,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     const renderResults = () => {
          if (error) {
             return (
-                <div className="text-center">
+                <div className="text-center p-8">
                     <h2 className="text-2xl font-bold text-red-400 mb-4">Ein Fehler ist aufgetreten</h2>
                     <p className="text-brand-text-secondary mb-6">{error}</p>
                     <button onClick={onFinish} className="bg-brand-primary font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary">
@@ -193,7 +197,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
         const scorePercentage = (evaluation.overallScore / questions.length) * 100;
 
         return (
-            <div className="animate-fade-in">
+            <div className="animate-fade-in p-8">
                 <h2 className="text-3xl font-bold text-center mb-2">Auswertung für "{topic}"</h2>
                  <div className="text-center mb-6">
                     <p className="text-6xl font-bold text-brand-accent">{scorePercentage.toFixed(0)}%</p>
@@ -202,30 +206,34 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
                 
                 <div className="bg-brand-primary/30 p-4 rounded-lg mb-6">
                     <h3 className="font-bold text-lg mb-2 text-brand-text">💡 Gesamt-Feedback von GENIUS</h3>
-                    <div className="prose prose-sm prose-invert max-w-none">
-                         {/* FIX: Use the imported name 'remarkGfm' instead of 'gfm'. */}
+                     <div className="prose prose-sm prose-invert max-w-none">
 <ReactMarkdown remarkPlugins={[remarkGfm]}>{evaluation.overallFeedback}</ReactMarkdown>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                    <div className="bg-green-500/10 p-4 rounded-lg">
-                         <h3 className="font-bold mb-2 text-green-300">👍 Deine Stärken</h3>
-                         <ul className="list-disc list-inside space-y-1 text-sm text-green-200">
-                            {evaluation.strengths.map((item, i) => <li key={i}>{item}</li>)}
-                        </ul>
+                {evaluation.errorPatternAnalysis.length > 0 && (
+                     <div className="bg-brand-primary/30 p-4 rounded-lg mb-6">
+                        <h3 className="font-bold text-lg mb-3 text-brand-text">🔍 Deine Fehlermuster</h3>
+                        <div className="space-y-2">
+                        {evaluation.errorPatternAnalysis.map(pattern => (
+                            <div key={pattern.errorType}>
+                                <div className="flex justify-between items-center mb-1">
+                                    <span className="text-sm font-semibold">{pattern.errorType}</span>
+                                    <span className="text-sm font-bold">{pattern.percentage}%</span>
+                                </div>
+                                <div className="w-full bg-brand-primary rounded-full h-2">
+                                    <div className="bg-brand-accent h-2 rounded-full" style={{ width: `${pattern.percentage}%` }}></div>
+                                </div>
+                                 <p className="text-xs text-brand-text-secondary mt-1">{pattern.tendency}</p>
+                            </div>
+                        ))}
+                        </div>
                     </div>
-                     <div className="bg-yellow-500/10 p-4 rounded-lg">
-                         <h3 className="font-bold mb-2 text-yellow-300">🚀 Verbesserungspotenzial</h3>
-                         <ul className="list-disc list-inside space-y-1 text-sm text-yellow-200">
-                            {evaluation.areasForImprovement.map((item, i) => <li key={i}>{item}</li>)}
-                        </ul>
-                    </div>
-                </div>
+                )}
 
                 {evaluation.areasForImprovement.length > 0 && (
                      <div className="bg-brand-surface border border-brand-primary p-4 rounded-lg mb-8">
-                        <h3 className="font-bold text-lg mb-3 text-brand-text">Nächste Schritte</h3>
+                        <h3 className="font-bold text-lg mb-3 text-brand-text">🎯 Nächste Schritte</h3>
                         <div className="flex flex-col sm:flex-row gap-4">
                             <button 
                                 onClick={() => {
@@ -254,19 +262,29 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
                 <div>
                     <h3 className="font-bold text-lg mb-4 text-brand-text">Detaillierte Auswertung</h3>
                     <div className="space-y-4">
-                        {evaluation.feedbackPerQuestion.map(fb => (
-                            <div key={fb.questionId} className={`p-4 rounded-lg border-l-4 ${fb.isCorrect ? 'border-green-400 bg-green-500/10' : 'border-red-400 bg-red-500/10'}`}>
-                                <p className="font-semibold">{fb.question}</p>
-                                <p className="text-sm italic my-2 text-brand-text-secondary">Deine Antwort: "{fb.userAnswer || 'Keine Antwort'}"</p>
-                                <p className="text-sm">{fb.feedback}</p>
-                            </div>
+                        {evaluation.detailedFeedbackPerQuestion.map(fb => (
+                            <details key={fb.questionId} className={`p-4 rounded-lg border-l-4 ${fb.isCorrect ? 'border-green-400 bg-green-500/10' : 'border-red-400 bg-red-500/10'} group`}>
+                                <summary className="font-semibold cursor-pointer list-none flex justify-between items-center">
+                                    <span>{fb.question}</span>
+                                    <span className={`text-xs font-bold ${fb.isCorrect ? 'text-green-300' : 'text-red-300'}`}>{fb.isCorrect ? 'RICHTIG' : 'FALSCH'}</span>
+                                </summary>
+                                <div className="mt-4 pt-4 border-t border-white/10">
+                                    <p className="text-sm italic my-2 text-brand-text-secondary">Deine Antwort: "{fb.userAnswer || 'Keine Antwort'}"</p>
+                                    {!fb.isCorrect && <p className="text-sm italic my-2 text-brand-text-secondary">Richtige Antwort: "{fb.correctAnswer}"</p>}
+                                    <div className="bg-black/20 p-3 rounded-md mt-2">
+                                        <p className="text-sm font-bold">🔍 Fehlertyp: {fb.errorType}</p>
+                                        <p className="text-sm">{fb.analysis}</p>
+                                        <p className="text-sm mt-2">💡 **Maßnahme:** {fb.recommendedAction}</p>
+                                    </div>
+                                </div>
+                            </details>
                         ))}
                     </div>
                 </div>
 
                 <div className="text-center mt-8">
                      <button onClick={onFinish} className="bg-brand-primary font-bold py-3 px-8 rounded-lg hover:bg-brand-secondary">
-                        Klausur beenden
+                        Zurück zum Optimizer
                     </button>
                 </div>
             </div>
@@ -284,14 +302,9 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGenerat
     };
 
     return (
-        <div className="fixed inset-0 bg-brand-bg/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-            <div className="w-full max-w-4xl bg-brand-surface rounded-2xl shadow-2xl p-8 flex flex-col max-h-[90vh]">
-                <button onClick={onFinish} className="absolute top-4 right-4 p-2 rounded-full hover:bg-brand-primary" aria-label="Klausur schließen">
-                    <XMarkIcon className="w-6 h-6"/>
-                </button>
-                <div className="overflow-y-auto flex-grow pr-4 -mr-4">
-                  {renderPhase()}
-                </div>
+        <div className="w-full h-full bg-brand-surface rounded-2xl shadow-2xl flex flex-col">
+            <div className="overflow-y-auto flex-grow">
+              {renderPhase()}
             </div>
         </div>
     );

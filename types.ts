@@ -104,7 +104,8 @@ export type GamificationEvent =
   | 'task_completed'
   | 'work_session_completed'
   | 'flashcards_generated'
-  | 'guided_session_completed';
+  | 'guided_session_completed'
+  | 'test_simulation_completed';
 
 export type HealthTrigger = 'TIMER_BREAK' | 'GENERAL_WELLBEING';
 
@@ -133,6 +134,7 @@ export interface GamificationState {
         workSessionsCompleted: number;
         flashcardsGenerated: number;
         guidedSessionsCompleted: number;
+        testSimulationsCompleted: number;
     };
 }
 
@@ -158,7 +160,7 @@ export interface InspirationPrompt {
     skills: string[];
 }
 
-// --- New types for Mock Exams ---
+// --- Types for Mock Exams & Test Performance Optimizer ---
 export interface MockExamQuestion {
     id: string;
     question: string;
@@ -171,21 +173,33 @@ export interface UserAnswer {
     answer: string;
 }
 
-export interface QuestionFeedback {
+export interface DetailedQuestionFeedback {
     questionId: string;
     question: string;
     userAnswer: string;
+    correctAnswer: string;
     isCorrect: boolean;
-    feedback: string;
+    errorType: 'Wissenslücke' | 'Unvollständige Antwort' | 'Transfer-Fehler' | 'Flüchtigkeitsfehler' | 'Strategie-Fehler' | 'Kein Fehler';
+    analysis: string; // e.g., "Du kennst die Info, vergisst aber Details unter Druck"
+    recommendedAction: string; // e.g., "Trainiere, Anforderungen genauer zu lesen"
+}
+
+export interface ErrorPattern {
+    errorType: string;
+    percentage: number;
+    tendency: string; // e.g., "Besonders bei zeitgesteuerten Tests"
 }
 
 export interface ExamEvaluation {
     overallScore: number;
+    totalQuestions: number;
     overallFeedback: string;
-    feedbackPerQuestion: QuestionFeedback[];
     strengths: string[];
     areasForImprovement: string[];
+    detailedFeedbackPerQuestion: DetailedQuestionFeedback[];
+    errorPatternAnalysis: ErrorPattern[];
 }
+
 
 export interface MockExamResult {
   id?: number;
@@ -195,6 +209,18 @@ export interface MockExamResult {
   total_questions: number;
   evaluation: ExamEvaluation;
 }
+
+export type TestPerformanceLevel = 'TRAININGS-TEST' | 'ASSISTED-TEST' | 'ECHT-TEST' | 'ÜBERRASCHUNGS-TEST';
+
+export interface LevelConfig {
+    title: string;
+    description: string;
+    allowNotes: boolean;
+    timeLimit: number | null; // in seconds, null for unlimited
+    showHints: boolean;
+    stressLevel: 'low' | 'medium' | 'high' | 'very-high';
+}
+
 
 // --- New types for "Deepthink & Cyberboost" interactive feedback ---
 export interface FollowUpSuggestion {

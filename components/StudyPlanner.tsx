@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { PlanDay, UserProfile } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
-import { CalendarDaysIcon, SparklesIcon, DocumentCheckIcon, CheckCircleIcon } from './icons';
+import { CalendarDaysIcon, SparklesIcon, DocumentCheckIcon, CheckCircleIcon, BrainCircuitIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface StudyPlannerProps {
@@ -167,8 +167,8 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic, onSt
                       <span className="flex-1 text-sm text-brand-text">
                         {activity.text}
                       </span>
-                      <button onClick={() => onStartExam(activity.text)} title="Probeklausur zu diesem Thema starten" className="p-1.5 rounded-md hover:bg-brand-secondary/50 transition-colors opacity-0 group-hover:opacity-100">
-                        <DocumentCheckIcon className="w-5 h-5 text-brand-text-secondary" />
+                      <button onClick={() => onStartExam(activity.text)} title="Prüfungsvorbereitung starten" className="p-1.5 rounded-md hover:bg-brand-secondary/50 transition-colors opacity-0 group-hover:opacity-100">
+                        <BrainCircuitIcon className="w-5 h-5 text-brand-text-secondary" />
                       </button>
                     </li>
                   ))}

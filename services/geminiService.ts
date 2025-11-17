@@ -585,7 +585,7 @@ export async function generateMockExam(topic: string, profile: UserProfile): Pro
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const systemInstruction = createPersonaInstruction(profile);
 
-// FIX: Escaped backticks inside the template literal to prevent parsing errors.
+// FIX: Correctly escape backticks inside the template literal to prevent parsing errors.
     const prompt = `
 # AUFGABE: PROBEKLAUSUR ERSTELLEN
 
@@ -593,8 +593,8 @@ Deine Aufgabe ist es, eine Probeklausur zum Thema **"${topic}"** für ${profile.
 
 1.  **Anzahl der Fragen:** Erstelle genau **5 Fragen**.
 2.  **Fragetypen:** Mische die Fragetypen. Erstelle eine Kombination aus:
-    *   **Multiple-Choice-Fragen** (\\\`multiple-choice\\\`): Diese sollten eine klare Frage und 4 Antwortmöglichkeiten haben, von denen nur eine korrekt ist.
-    *   **Offene Fragen** (\\\`open-ended\\\`): Diese erfordern eine Antwort in eigenen Worten.
+    *   **Multiple-Choice-Fragen** (\`multiple-choice\`): Diese sollten eine klare Frage und 4 Antwortmöglichkeiten haben, von denen nur eine korrekt ist.
+    *   **Offene Fragen** (\`open-ended\`): Diese erfordern eine Antwort in eigenen Worten.
 3.  **Schwierigkeitsgrad:** Die Fragen sollten dem Niveau von ${profile.grade} entsprechen.
 4.  **Ausgabeformat:** Du musst die Ausgabe als einzelnes JSON-Objekt formatieren, das dem vorgegebenen Schema entspricht.
 
@@ -643,18 +643,18 @@ Generiere jetzt die 5 Fragen für die Probeklausur zum Thema "${topic}".
     }
 }
 
-export async function evaluateMockExam(topic: string, userAnswers: UserAnswer[], questions: MockExamQuestion[], profile: UserProfile): Promise<ExamEvaluation> {
-     if (!process.env.API_KEY) {
+export async function evaluateExamAndCategorizeErrors(topic: string, userAnswers: UserAnswer[], questions: MockExamQuestion[], profile: UserProfile): Promise<ExamEvaluation> {
+    if (!process.env.API_KEY) {
         throw new Error("API_KEY environment variable not set");
     }
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const systemInstruction = createPersonaInstruction(profile);
 
-// FIX: Escaped backticks inside the template literal to prevent parsing errors.
+// FIX: Close the template literal correctly with a backtick and semicolon.
     const prompt = `
-# AUFGABE: PROBEKLAUSUR AUSWERTEN
+# AUFGABE: TIEFENANALYSE EINER PROBEKLAUSUR
 
-Du bist GENIUS, der KI-Lerncoach. Deine Aufgabe ist es, die Antworten von ${profile.name} auf eine Probeklausur zum Thema **"${topic}"** fair und konstruktiv zu bewerten. Nutze deine pädagogische Expertise, um nicht nur zu benoten, sondern wertvolles, umsetzbares Feedback zu geben.
+Du bist GENIUS, der KI-Lerncoach. Deine Aufgabe ist es, die Antworten von ${profile.name} auf eine Probeklausur zum Thema **"${topic}"** tiefgehend, fair und extrem konstruktiv zu analysieren. Dein Ziel ist nicht nur die Benotung, sondern die **Identifikation von Fehlermustern** und die Erstellung eines **konkreten Verbesserungsplans**.
 
 **KONTEXT:**
 - **Thema:** ${topic}
@@ -663,29 +663,38 @@ Du bist GENIUS, der KI-Lerncoach. Deine Aufgabe ist es, die Antworten von ${prof
 
 **ANWEISUNGEN FÜR DIE AUSWERTUNG (STRIKT BEFOLGEN):**
 
-1.  **Feedback pro Frage:**
+1.  **DETAILLIERTES FEEDBACK PRO FRAGE:**
     *   Gehe jede Frage einzeln durch.
-    *   Vergleiche die Antwort des Nutzers mit der korrekten Antwort.
-    *   Bestimme, ob die Antwort korrekt ist (\\\`isCorrect: true/false\\\`).
-    *   Formuliere ein **kurzes, klares Feedback**. Erkläre bei falschen Antworten, was der Denkfehler war, und gib einen Hinweis zur richtigen Lösung. Bei richtigen Antworten, lobe die korrekte Anwendung des Wissens.
+    *   Bestimme die korrekte Antwort.
+    *   Vergleiche die Nutzerantwort und bestimme, ob sie korrekt ist (\`isCorrect: true/false\`).
+    *   **FEHLERTYP-ANALYSE (SEHR WICHTIG):** Kategorisiere jeden Fehler in **genau eine** der folgenden Kategorien:
+        *   \`Wissenslücke\`: Der Nutzer wusste die Antwort grundlegend nicht.
+        *   \`Unvollständige Antwort\`: Kernwissen war da, aber wichtige Details fehlten.
+        *   \`Transfer-Fehler\`: Die Formel/das Konzept wurde in einem neuen Kontext nicht angewendet.
+        *   \`Flüchtigkeitsfehler\`: Einfache Fehler bei leichten Fragen (z.B. Vorzeichen, falsches Wort).
+        *   \`Strategie-Fehler\`: Zeitmanagement, Frage falsch verstanden.
+        *   \`Kein Fehler\`: Wenn die Antwort korrekt ist.
+    *   **ANALYSE:** Formuliere einen Satz, der das Problem auf den Punkt bringt (z.B. "Du kennst die Info, vergisst aber Details unter Druck").
+    *   **MASSNAHME:** Gib eine konkrete, umsetzbare Handlungsempfehlung (z.B. "Trainiere, Anforderungen genauer zu lesen").
 
-2.  **Gesamt-Feedback:**
-    *   Basierend auf allen Antworten, formuliere ein **zusammenfassendes Feedback**. Beginne mit etwas Positivem und sprich dann Verbesserungspotenziale an. Halte den Ton motivierend und unterstützend.
-    *   Identifiziere **2-3 konkrete Stärken** (z.B. "Du hast ein gutes Verständnis für die Grundlagen von X.").
-    *   Identifiziere **2-3 konkrete Verbesserungsbereiche** (z.B. "Achte bei Berechnungen auf die Einheiten." oder "Wiederhole noch einmal die Definition von Y.").
+2.  **GESAMT-FEEDBACK & MUSTERERKENNUNG:**
+    *   Formuliere ein motivierendes, zusammenfassendes Feedback.
+    *   Identifiziere 2-3 konkrete **Stärken**.
+    *   Identifiziere 2-3 konkrete **Verbesserungsbereiche**.
+    *   **FEHLERMUSTER-ANALYSE:** Analysiere die Verteilung der Fehlertypen aus Schritt 1. Berechne den prozentualen Anteil jedes Fehlertyps und beschreibe die Tendenz (z.B. "35% deiner Fehler sind Unvollständige Antworten, besonders bei zeitgesteuerten Tests").
 
-3.  **Bewertung:**
-    *   Berechne die Gesamtpunktzahl (\\\`overallScore\\\`) basierend auf der Anzahl der korrekten Antworten.
+3.  **BEWERTUNG:**
+    *   Berechne die Gesamtpunktzahl (\`overallScore\`) und die Gesamtzahl der Fragen (\`totalQuestions\`).
 
-4.  **Ausgabeformat:**
+4.  **AUSGABEFORMAT:**
     *   Die gesamte Auswertung **muss** als einzelnes JSON-Objekt zurückgegeben werden, das exakt dem Schema entspricht.
 
-Führe jetzt die detaillierte Auswertung durch.
+Führe jetzt die detaillierte Tiefenanalyse durch.
 `;
     
     try {
         const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-2.5-pro', // Use a more powerful model for this complex analysis
             contents: prompt,
             config: {
                 systemInstruction,
@@ -693,9 +702,12 @@ Führe jetzt die detaillierte Auswertung durch.
                 responseSchema: {
                     type: Type.OBJECT,
                     properties: {
-                        overallScore: { type: Type.INTEGER, description: "Anzahl der korrekten Antworten." },
-                        overallFeedback: { type: Type.STRING, description: "Motivierendes Gesamtfeedback." },
-                        feedbackPerQuestion: {
+                        overallScore: { type: Type.INTEGER },
+                        totalQuestions: { type: Type.INTEGER },
+                        overallFeedback: { type: Type.STRING },
+                        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        areasForImprovement: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        detailedFeedbackPerQuestion: {
                             type: Type.ARRAY,
                             items: {
                                 type: Type.OBJECT,
@@ -703,16 +715,29 @@ Führe jetzt die detaillierte Auswertung durch.
                                     questionId: { type: Type.STRING },
                                     question: { type: Type.STRING },
                                     userAnswer: { type: Type.STRING },
+                                    correctAnswer: { type: Type.STRING },
                                     isCorrect: { type: Type.BOOLEAN },
-                                    feedback: { type: Type.STRING, description: "Konstruktives Feedback zur spezifischen Antwort." }
+                                    errorType: { type: Type.STRING },
+                                    analysis: { type: Type.STRING },
+                                    recommendedAction: { type: Type.STRING }
                                 },
-                                required: ["questionId", "question", "userAnswer", "isCorrect", "feedback"]
+                                required: ["questionId", "question", "userAnswer", "correctAnswer", "isCorrect", "errorType", "analysis", "recommendedAction"]
                             }
                         },
-                        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        areasForImprovement: { type: Type.ARRAY, items: { type: Type.STRING } }
+                        errorPatternAnalysis: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    errorType: { type: Type.STRING },
+                                    percentage: { type: Type.INTEGER },
+                                    tendency: { type: Type.STRING }
+                                },
+                                required: ["errorType", "percentage", "tendency"]
+                            }
+                        }
                     },
-                    required: ["overallScore", "overallFeedback", "feedbackPerQuestion", "strengths", "areasForImprovement"]
+                    required: ["overallScore", "totalQuestions", "overallFeedback", "strengths", "areasForImprovement", "detailedFeedbackPerQuestion", "errorPatternAnalysis"]
                 }
             }
         });
@@ -721,10 +746,11 @@ Führe jetzt die detaillierte Auswertung durch.
         return JSON.parse(jsonString) as ExamEvaluation;
 
     } catch (error) {
-        console.error("Error evaluating mock exam:", error);
-        throw new Error("Die KI konnte die Klausur nicht auswerten. Bitte versuche es später erneut.");
+        console.error("Error evaluating mock exam with categorization:", error);
+        throw new Error("Die KI konnte die Klausur nicht detailliert auswerten. Bitte versuche es später erneut.");
     }
 }
+
 
 // --- Feynman Flashcard Functions ---
 

@@ -12,7 +12,7 @@ import HealthAdvisor from './HealthAdvisor';
 import ProfileSetup from './ProfileSetup';
 import QuickActions from './QuickActions';
 import InspirationHub from './InspirationHub';
-import MockExam from './MockExam';
+import TestPerformanceOptimizer from './TestPerformanceOptimizer';
 import { getProfile } from '../services/profileService';
 import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
 import { generateHealthTip } from '../services/geminiService';
@@ -37,9 +37,10 @@ const Dashboard: React.FC = () => {
   const [actionablePrompt, setActionablePrompt] = useState<string | null>(null);
   const [flashcardTopic, setFlashcardTopic] = useState<string | null>(null);
 
-  // --- State for Mock Exams ---
-  const [isExamActive, setIsExamActive] = useState(false);
-  const [examTopic, setExamTopic] = useState<string | null>(null);
+  // --- State for Test Performance Optimizer ---
+  const [isTestOptimizerActive, setIsTestOptimizerActive] = useState(false);
+  const [testOptimizerTopic, setTestOptimizerTopic] = useState<string | null>(null);
+
 
   // --- State for cross-module feedback loops ---
   const [planRequest, setPlanRequest] = useState<string | null>(null);
@@ -121,27 +122,27 @@ const Dashboard: React.FC = () => {
     document.getElementById('flashcards-section')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleStartExam = (topic: string) => {
-    setExamTopic(topic);
-    setIsExamActive(true);
+  const handleStartTestPrep = (topic: string) => {
+    setTestOptimizerTopic(topic);
+    setIsTestOptimizerActive(true);
   };
 
-  const handleExamFinish = () => {
-    setIsExamActive(false);
-    setExamTopic(null);
+  const handleTestPrepFinish = () => {
+    setIsTestOptimizerActive(false);
+    setTestOptimizerTopic(null);
   };
   
   const handleGeneratePlanFromExam = (topics: string[]) => {
       const goal = `Meine Schwächen aus der letzten Klausur verbessern: ${topics.join(', ')}`;
       setPlanRequest(goal);
-      handleExamFinish();
+      handleTestPrepFinish();
       setTimeout(() => document.getElementById('study-planner-section')?.scrollIntoView({ behavior: 'smooth' }), 100);
   };
 
   const handleGenerateFlashcardsFromExam = (topics: string[]) => {
       const topic = `Meine Schwächen: ${topics.join(', ')}`;
       setFlashcardRequest(topic);
-      handleExamFinish();
+      handleTestPrepFinish();
       setTimeout(() => document.getElementById('flashcards-section')?.scrollIntoView({ behavior: 'smooth' }), 100);
   };
 
@@ -179,11 +180,11 @@ const Dashboard: React.FC = () => {
 
   return (
     <>
-      {isExamActive && examTopic && profile && (
-        <MockExam 
-          topic={examTopic}
+      {isTestOptimizerActive && testOptimizerTopic && profile && (
+        <TestPerformanceOptimizer
+          topic={testOptimizerTopic}
           profile={profile}
-          onFinish={handleExamFinish}
+          onFinish={handleTestPrepFinish}
           onGeneratePlanFromResults={handleGeneratePlanFromExam}
           onGenerateFlashcardsFromResults={handleGenerateFlashcardsFromExam}
         />
@@ -199,7 +200,7 @@ const Dashboard: React.FC = () => {
             onSetDocumentContext={handleSetDocumentContext}
             actionablePrompt={actionablePrompt}
             onActionablePromptHandled={() => setActionablePrompt(null)}
-            onStartExam={handleStartExam}
+            onStartExam={handleStartTestPrep}
           />
         </div>
 
@@ -217,13 +218,13 @@ const Dashboard: React.FC = () => {
           <InspirationHub 
             onPromptAction={handleInspirationPromptAction} 
             onFlashcardAction={handleInspirationFlashcardAction}
-            onStartExam={handleStartExam}
+            onStartExam={handleStartTestPrep}
           />
           <div id="study-planner-section">
             <StudyPlanner 
               profile={profile} 
               onStartTopic={handleStartLearning}
-              onStartExam={handleStartExam}
+              onStartExam={handleStartTestPrep}
               planRequest={planRequest}
               onPlanRequestHandled={() => setPlanRequest(null)}
             />

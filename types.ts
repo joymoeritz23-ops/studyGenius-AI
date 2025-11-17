@@ -4,6 +4,9 @@ export interface ChatMessage {
     sender: 'user' | 'genius';
     text: string;
     isError?: boolean;
+    contextUsed?: {
+        documentName: string;
+    };
 }
 
 export interface PlanActivity {
@@ -40,7 +43,6 @@ export interface Flashcard {
   answer: string;
 }
 
-// FIX: Add missing Document type definition
 export interface Document {
   id: number;
   created_at: string;
@@ -50,7 +52,9 @@ export interface Document {
 
 export interface DocumentContext {
   name: string;
-  content: string;
+  mimeType: string;
+  content: string; // Text content for text files, or a description for binary files
+  base64Data?: string; // Base64 encoded data for images
 }
 
 // --- New types for guided learning sessions ---
@@ -80,6 +84,8 @@ export type GamificationEvent =
   | 'flashcards_generated'
   | 'guided_session_completed';
 
+export type HealthTrigger = 'TIMER_BREAK' | 'GENERAL_WELLBEING';
+
 export interface AchievementDefinition {
     id: string;
     name: string;
@@ -106,4 +112,17 @@ export interface GamificationState {
         flashcardsGenerated: number;
         guidedSessionsCompleted: number;
     };
+}
+
+export interface UserProfile {
+  id?: number;
+  created_at?: string;
+  name: string;
+  grade: string;
+  subjects: string;
+  goals: string;
+  worries: string;
+  bedtime: string;
+  wake_up_time: string;
+  country: string;
 }

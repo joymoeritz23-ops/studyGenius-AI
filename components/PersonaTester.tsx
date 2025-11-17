@@ -3,8 +3,13 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { BeakerIcon } from './icons';
 import { generateResponse } from '../services/geminiService';
+import type { UserProfile } from '../types';
 
-const PersonaTester: React.FC = () => {
+interface PersonaTesterProps {
+    profile: UserProfile;
+}
+
+const PersonaTester: React.FC<PersonaTesterProps> = ({ profile }) => {
     const [isLoading, setIsLoading] = useState(false);
     const [response, setResponse] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -21,7 +26,7 @@ const PersonaTester: React.FC = () => {
         setResponse(null);
         setError(null);
         try {
-            const res = await generateResponse(prompt);
+            const res = await generateResponse(prompt, profile);
             setResponse(res);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Ein Fehler ist aufgetreten.');

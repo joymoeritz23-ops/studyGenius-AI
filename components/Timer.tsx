@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { PlayIcon, PauseIcon, RefreshIcon, ClockIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
+interface TimerProps {
+  onWorkSessionComplete: () => void;
+}
+
 type TimerMode = 'Pomodoro' | 'Timeboxing' | 'Flow';
 type SessionType = 'Work' | 'Short Break' | 'Long Break';
 
@@ -19,7 +23,7 @@ const formatTime = (seconds: number) => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-const Timer: React.FC = () => {
+const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
     const { trackEvent } = useGamification();
     const [mode, setMode] = useState<TimerMode>('Pomodoro');
     const [isActive, setIsActive] = useState(false);
@@ -51,6 +55,7 @@ const Timer: React.FC = () => {
         if (mode === 'Pomodoro') {
             if (sessionType === 'Work') {
                 trackEvent('work_session_completed');
+                onWorkSessionComplete();
                 const newPomodoroCount = pomodoroCount + 1;
                 setPomodoroCount(newPomodoroCount);
                 if (newPomodoroCount % 4 === 0) {
@@ -63,6 +68,7 @@ const Timer: React.FC = () => {
             }
         } else if (mode === 'Timeboxing') {
             trackEvent('work_session_completed');
+            onWorkSessionComplete();
         }
     };
     
@@ -87,7 +93,7 @@ const Timer: React.FC = () => {
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, [isActive, mode, sessionType, pomodoroCount, trackEvent]);
+    }, [isActive, mode, sessionType, pomodoroCount, trackEvent, onWorkSessionComplete]);
 
 
     
@@ -97,6 +103,7 @@ const Timer: React.FC = () => {
         setIsActive(false);
         if (mode === 'Flow' && timeLeft > 0) {
             trackEvent('work_session_completed');
+            onWorkSessionComplete();
         }
         if (mode === 'Pomodoro') {
             setSessionType('Work');

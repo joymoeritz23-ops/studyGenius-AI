@@ -1,14 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import type { PlanDay } from '../types';
+import type { PlanDay, UserProfile } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
 import { CalendarDaysIcon, SparklesIcon, PlayCircleIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface StudyPlannerProps {
+  profile: UserProfile;
   onStartTopic: (topic: string) => void;
 }
 
-const StudyPlanner: React.FC<StudyPlannerProps> = ({ onStartTopic }) => {
+const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) => {
   const { trackEvent } = useGamification();
   const [goal, setGoal] = useState('');
   const [timeframe, setTimeframe] = useState('');
@@ -23,7 +24,7 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ onStartTopic }) => {
     setPlan(null);
 
     try {
-      const result = await generateStudyPlan(goal, timeframe);
+      const result = await generateStudyPlan(goal, timeframe, profile);
       if (result.plan && result.plan.length > 0) {
         // Map response to state structure with IDs and completed status
         const newPlan = result.plan.map(day => ({

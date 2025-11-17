@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { ChartBarIcon, SparklesIcon } from './icons';
 import { generateLearningInsights } from '../services/geminiService';
+import type { UserProfile } from '../types';
+
+interface StatsProps {
+    profile: UserProfile;
+}
 
 // Mock data, to be replaced with real data from other modules
 const MOCK_STATS = {
@@ -14,7 +19,7 @@ const MOCK_STATS = {
 
 const WEEK_DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-const Stats: React.FC = () => {
+const Stats: React.FC<StatsProps> = ({ profile }) => {
     const [insight, setInsight] = useState<string>('');
     const [isLoading, setIsLoading] = useState(true);
     
@@ -22,7 +27,7 @@ const Stats: React.FC = () => {
         const fetchInsight = async () => {
             setIsLoading(true);
             try {
-                const generatedInsight = await generateLearningInsights(MOCK_STATS);
+                const generatedInsight = await generateLearningInsights(MOCK_STATS, profile);
                 setInsight(generatedInsight);
             } catch (error) {
                 console.error("Failed to generate learning insights:", error);
@@ -32,7 +37,7 @@ const Stats: React.FC = () => {
             }
         };
         fetchInsight();
-    }, []);
+    }, [profile]);
     
     const maxHours = Math.max(...MOCK_STATS.weeklyHours, 1);
 

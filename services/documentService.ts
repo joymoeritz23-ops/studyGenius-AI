@@ -1,13 +1,13 @@
 import { getSupabaseClient } from './supabaseClient';
 import type { Document } from '../types';
 
-const BUCKET_NAME = 'study_genius_documents';
+const BUCKET_NAME = 'user_profile_documents';
 
 // Fetch all document metadata from the database
 export async function getDocuments(): Promise<Document[]> {
     const supabaseClient = getSupabaseClient();
     const { data, error } = await supabaseClient
-        .from('documents')
+        .from('userprofildocument')
         .select('*')
         .order('created_at', { ascending: false });
 
@@ -32,7 +32,7 @@ export async function uploadDocument(file: File): Promise<void> {
     }
 
     const { error: dbError } = await supabaseClient
-        .from('documents')
+        .from('userprofildocument')
         .insert({ file_name: file.name, storage_path: fileName });
 
     if (dbError) {
@@ -56,7 +56,7 @@ export async function deleteDocument(document: Document): Promise<void> {
     }
 
     const { error: dbError } = await supabaseClient
-        .from('documents')
+        .from('userprofildocument')
         .delete()
         .eq('id', document.id);
     
@@ -66,8 +66,8 @@ export async function deleteDocument(document: Document): Promise<void> {
     }
 }
 
-// Get the text content of a document from storage
-export async function getDocumentContent(storagePath: string): Promise<string> {
+// Get the content of a document from storage
+export async function getDocumentContent(storagePath: string): Promise<{ blob: Blob }> {
     const supabaseClient = getSupabaseClient();
     const { data, error } = await supabaseClient.storage
         .from(BUCKET_NAME)
@@ -78,5 +78,5 @@ export async function getDocumentContent(storagePath: string): Promise<string> {
         throw new Error('Fehler beim Herunterladen des Dokumenteninhalts.');
     }
 
-    return data.text();
+    return { blob: data };
 }

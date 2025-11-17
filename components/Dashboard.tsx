@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import GeniusCoach from './GeniusCoach';
 import StudyPlanner from './StudyPlanner';
 import Timer from './Timer';
@@ -7,12 +7,73 @@ import SmartFlashcards from './SmartFlashcards';
 import DocumentLibrary from './DocumentLibrary';
 import Stats from './Stats';
 import PersonaTester from './PersonaTester';
-import Gamification from './Gamification'; // Import the new component
-import type { DocumentContext } from '../types';
+import Gamification from './Gamification';
+import HealthAdvisor from './HealthAdvisor';
+import ProfileSetup from './ProfileSetup';
+import { getProfile } from '../services/profileService';
+import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
+import { generateHealthTip } from '../services/geminiService';
+
 
 const Dashboard: React.FC = () => {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  
   const [activeLearningTopic, setActiveLearningTopic] = useState<string | null>(null);
   const [activeDocument, setActiveDocument] = useState<DocumentContext | null>(null);
+
+  // --- State for Health Advisor ---
+  const [healthTip, setHealthTip] = useState<string>('');
+  const [isTipLoading, setIsTipLoading] = useState<boolean>(true);
+  const [workSessionCounter, setWorkSessionCounter] = useState<number>(0);
+
+  useEffect(() => {
+    const checkProfile = async () => {
+      setProfileError(null);
+      try {
+        const existingProfile = await getProfile();
+        setProfile(existingProfile);
+      } catch (error) {
+        console.error("Could not check for profile:", error);
+        // This might happen if Supabase is not configured yet. The UI will guide the user.
+        setProfileError(`Fehler beim Laden des Profils: ${error instanceof Error ? error.message : 'Unbekannter Fehler'}. Bitte lade die Seite neu.`);
+      } finally {
+        setIsLoadingProfile(false);
+      }
+    };
+    checkProfile();
+  }, []);
+
+  const fetchHealthTip = useCallback(async (trigger: HealthTrigger) => {
+    if (!profile) return;
+    setIsTipLoading(true);
+    try {
+      const tip = await generateHealthTip(trigger, profile, activeDocument);
+      setHealthTip(tip);
+    } catch (error) {
+      console.error("Failed to fetch health tip:", error);
+      setHealthTip("Tipp konnte nicht geladen werden. Versuche es später erneut.");
+    } finally {
+      setIsTipLoading(false);
+    }
+  }, [activeDocument, profile]);
+
+  // Fetch initial tip on component mount, only if profile exists
+  useEffect(() => {
+    if (profile) {
+      fetchHealthTip('GENERAL_WELLBEING');
+    }
+  }, [profile, fetchHealthTip]);
+
+  const handleWorkSessionCompleted = () => {
+    const newCount = workSessionCounter + 1;
+    setWorkSessionCounter(newCount);
+    // Trigger a break tip after every 2 work sessions
+    if (newCount > 0 && newCount % 2 === 0) {
+      fetchHealthTip('TIMER_BREAK');
+    }
+  };
 
   const handleStartLearning = (topic: string) => {
     setActiveLearningTopic(topic);
@@ -25,12 +86,50 @@ const Dashboard: React.FC = () => {
   const handleSetDocumentContext = (doc: DocumentContext | null) => {
     setActiveDocument(doc);
   };
+  
+  const handleProfileSaved = (savedProfile: UserProfile) => {
+    setProfile(savedProfile);
+    setProfileError(null);
+  };
+
+  if (isLoadingProfile) {
+    return (
+      <div className="flex justify-center items-center min-h-screen text-brand-text-secondary">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-4 border-brand-primary border-t-brand-accent rounded-full animate-spin"></div>
+          <p>Lade dein Lern-Universum...</p>
+        </div>
+      </div>
+    );
+  }
+  
+  if (profileError) {
+    return (
+      <div className="flex justify-center items-center min-h-screen text-brand-text-secondary">
+        <div className="bg-brand-surface p-8 rounded-lg shadow-lg text-center max-w-md">
+            <h2 className="text-xl font-bold text-red-400 mb-4">Verbindungsfehler</h2>
+            <p className="mb-6">{profileError}</p>
+            <button
+                onClick={() => window.location.reload()}
+                className="bg-brand-accent text-white font-bold py-2 px-6 rounded-lg hover:bg-teal-400 transition-colors"
+            >
+                Seite neu laden
+            </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return <ProfileSetup onProfileSaved={handleProfileSaved} />;
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Main Content: AI Coach */}
       <div className="lg:col-span-2">
         <GeniusCoach 
+          profile={profile}
           activeTopic={activeLearningTopic} 
           onSessionEnd={handleEndLearning}
           activeDocument={activeDocument}
@@ -40,17 +139,23 @@ const Dashboard: React.FC = () => {
 
       {/* Sidebar Content */}
       <div className="flex flex-col gap-6">
-        <Gamification /> {/* Add the new component here */}
-        <PersonaTester />
-        <Stats />
+        <Gamification />
+        <HealthAdvisor
+          profile={profile}
+          tip={healthTip}
+          isLoading={isTipLoading}
+          onNewTipRequest={() => fetchHealthTip('GENERAL_WELLBEING')}
+        />
+        <PersonaTester profile={profile}/>
+        <Stats profile={profile}/>
         <DocumentLibrary 
           onSetDocumentContext={handleSetDocumentContext}
           activeDocumentName={activeDocument?.name || null}
         />
-        <SmartFlashcards />
-        <StudyPlanner onStartTopic={handleStartLearning} />
+        <SmartFlashcards profile={profile}/>
+        <StudyPlanner profile={profile} onStartTopic={handleStartLearning} />
         <GradeTracker />
-        <Timer />
+        <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
       </div>
     </div>
   );

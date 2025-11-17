@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { Document } from '../types';
+import type { Document, DocumentContext } from '../types';
 import { getDocuments, uploadDocument, deleteDocument, getDocumentContent } from '../services/documentService';
 import { saveSupabaseCredentials, clearSupabaseCredentials, getSupabaseCredentials, isSupabaseConfigured } from '../services/supabaseClient';
 import { BookOpenIcon, ArrowUpOnSquareIcon, DocumentTextIcon, TrashIcon, CheckCircleIcon } from './icons';
 
 interface DocumentLibraryProps {
-    onSetDocumentContext: (doc: { name: string, content: string } | null) => void;
+    onSetDocumentContext: (doc: DocumentContext | null) => void;
     activeDocumentName: string | null;
 }
 
@@ -113,8 +113,23 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({ onSetDocumentContext,
         setIsLoading(true);
         setError(null);
         try {
-            const content = await getDocumentContent(doc.storage_path);
-            onSetDocumentContext({ name: doc.file_name, content });
+            const { blob } = await getDocumentContent(doc.storage_path);
+            const mimeType = blob.type || 'application/octet-stream';
+
+            if (mimeType.startsWith('image/')) {
+                const base64Data = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+                onSetDocumentContext({ name: doc.file_name, mimeType, content: `[Bildkontext: ${doc.file_name}]`, base64Data });
+            } else if (mimeType === 'application/pdf') {
+                onSetDocumentContext({ name: doc.file_name, mimeType, content: `[PDF Kontext: ${doc.file_name}. Der Inhalt von PDFs kann derzeit nicht gelesen werden, aber GENIUS weiß, dass du es als Referenz verwendest.]` });
+            } else { // Text files
+                const content = await blob.text();
+                onSetDocumentContext({ name: doc.file_name, mimeType, content });
+            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Fehler beim Laden des Inhalts');
         } finally {
@@ -199,7 +214,7 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({ onSetDocumentContext,
                         <ArrowUpOnSquareIcon className="w-6 h-6 text-brand-text-secondary" />
                     </button>
                 )}
-                 <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".txt,.md" style={{ display: 'none' }} disabled={isLoading} />
+                 <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".txt,.md,.pdf,.png,.jpg,.jpeg" style={{ display: 'none' }} disabled={isLoading} />
             </h3>
             
             {error && <p className="text-sm mb-2 p-2 rounded-md bg-red-500/10 text-red-400">{error}</p>}

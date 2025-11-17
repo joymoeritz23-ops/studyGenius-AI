@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { ChatMessage, LearningModule, DocumentContext } from '../types';
+import type { ChatMessage, LearningModule, DocumentContext, UserProfile } from '../types';
 import { generateResponse, generateLearningModule } from '../services/geminiService';
-import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon } from './icons';
+import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface GeniusCoachProps {
+  profile: UserProfile;
   activeTopic: string | null;
   onSessionEnd: () => void;
   activeDocument: DocumentContext | null;
@@ -15,10 +16,10 @@ interface GeniusCoachProps {
 
 type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'asking_question' | 'evaluating' | 'summary' | 'finished';
 
-const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
+const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
   const { trackEvent } = useGamification();
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { sender: 'genius', text: "Schön, dass du da bist, Alex! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!" }
+    { sender: 'genius', text: `Schön, dass du da bist, ${profile.name}! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!` }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -42,8 +43,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, ac
     }
   }, [activeTopic]);
 
-  const addMessage = (sender: 'user' | 'genius', text: string, isError = false) => {
-    setMessages(prev => [...prev, { sender, text, isError }]);
+  const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
+    setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
   };
 
   const startLearningSession = async (topic: string) => {
@@ -53,7 +54,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, ac
     setIsLoading(true);
 
     try {
-      const module = await generateLearningModule(topic);
+      const module = await generateLearningModule(topic, profile);
       setLearningModule(module);
       addMessage('genius', module.introduction);
       setCurrentChapterIndex(0);
@@ -116,8 +117,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, ac
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
-    addMessage('user', input);
     const userInput = input;
+    addMessage('user', userInput);
     setInput('');
     setIsLoading(true);
 
@@ -129,7 +130,7 @@ Question: "${question}"
 Student's Answer: "${userInput}"
 Provide concise, helpful feedback and then state if the answer is correct, partially correct, or incorrect. Keep the feedback in German.`;
 
-      const feedback = await generateResponse(evalPrompt);
+      const feedback = await generateResponse(evalPrompt, profile);
       addMessage('genius', feedback);
 
       const nextQuestion = currentQuestionIndex + 1;
@@ -151,8 +152,8 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     
     // Default chat behavior
     try {
-      const responseText = await generateResponse(userInput, activeDocument?.content);
-      addMessage('genius', responseText);
+      const responseText = await generateResponse(userInput, profile, activeDocument);
+      addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
     } catch (error) {
       addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
     } finally {
@@ -172,6 +173,8 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     placeholderText = 'Beantworte die Frage...';
   }
 
+  const ContextIcon = activeDocument?.mimeType.startsWith('image/') ? PhotoIcon : PaperClipIcon;
+
   return (
     <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px]">
       <div className="p-4 border-b border-brand-primary">
@@ -185,7 +188,16 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
         <div className="flex flex-col gap-4">
           {messages.map((msg, index) => (
             <div key={index} className={`flex items-end gap-2 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-              {msg.sender === 'genius' && <div className="w-8 h-8 rounded-full bg-brand-accent flex items-center justify-center text-white font-bold text-sm flex-shrink-0">G</div>}
+              {msg.sender === 'genius' && (
+                 <div className="relative flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-brand-accent flex items-center justify-center text-white font-bold text-sm">G</div>
+                     {msg.contextUsed && (
+                        <div className="absolute -bottom-1 -right-1 bg-brand-primary p-0.5 rounded-full ring-2 ring-brand-surface" title={`Antwort basierend auf: ${msg.contextUsed.documentName}`}>
+                            <PaperClipIcon className="w-3 h-3 text-brand-text-secondary" />
+                        </div>
+                    )}
+                </div>
+              )}
               <div className={`max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-accent text-white rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-primary text-brand-text rounded-bl-none')}`}>
                  <div className="prose prose-sm prose-invert max-w-none">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -215,7 +227,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
         {activeDocument && (
           <div className="flex items-center justify-between bg-brand-primary text-sm text-brand-text-secondary rounded-lg px-3 py-2 mb-3 animate-fade-in">
             <div className="flex items-center gap-2 truncate">
-              <PaperClipIcon className="w-4 h-4 flex-shrink-0" />
+              <ContextIcon className="w-4 h-4 flex-shrink-0" />
               <span className="truncate" title={activeDocument.name}>Kontext: {activeDocument.name}</span>
             </div>
             <button onClick={() => onSetDocumentContext(null)} className="p-1 rounded-full hover:bg-brand-secondary" aria-label="Kontext entfernen">

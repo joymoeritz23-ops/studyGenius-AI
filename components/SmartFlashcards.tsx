@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import type { Flashcard } from '../types';
+import type { Flashcard, UserProfile } from '../types';
 import { generateFlashcards } from '../services/geminiService';
 import { SparklesIcon, ChevronLeftIcon, ChevronRightIcon, SwitchHorizontalIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
-const SmartFlashcards: React.FC = () => {
+interface SmartFlashcardsProps {
+    profile: UserProfile;
+}
+
+const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
     const { trackEvent } = useGamification();
     const [topic, setTopic] = useState('');
     const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
@@ -25,7 +29,7 @@ const SmartFlashcards: React.FC = () => {
         setInSession(false);
 
         try {
-            const result = await generateFlashcards(topic);
+            const result = await generateFlashcards(topic, profile);
             if (result.cards && result.cards.length > 0) {
                 setFlashcards(result.cards);
                 trackEvent('flashcards_generated');

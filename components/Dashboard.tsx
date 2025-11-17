@@ -5,6 +5,7 @@ import Timer from './Timer';
 import GradeTracker from './GradeTracker';
 import SmartFlashcards from './SmartFlashcards';
 import DocumentLibrary from './DocumentLibrary';
+import Stats from './Stats';
 import type { DocumentContext } from '../types';
 
 const Dashboard: React.FC = () => {
@@ -37,6 +38,7 @@ const Dashboard: React.FC = () => {
 
       {/* Sidebar Content */}
       <div className="flex flex-col gap-6">
+        <Stats />
         <DocumentLibrary 
           onSetDocumentContext={handleSetDocumentContext}
           activeDocumentName={activeDocument?.name || null}

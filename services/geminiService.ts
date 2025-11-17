@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { LearningModule } from "../types";
+import { GENIUS_PERSONA_INSTRUCTION } from './persona';
 
 export async function generateResponse(prompt: string, context?: string): Promise<string> {
     if (!process.env.API_KEY) {
@@ -9,12 +10,10 @@ export async function generateResponse(prompt: string, context?: string): Promis
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
     const contextPrompt = context
-        ? `Use the following document as context to answer the user's question. If the question isn't related to the document, answer it normally.\n\n--- DOCUMENT CONTEXT ---\n${context}\n--- END DOCUMENT CONTEXT ---\n\n`
+        ? `Nutze das folgende Dokument als primären Kontext, um die Frage des Nutzers zu beantworten. Wenn die Frage nichts mit dem Dokument zu tun hat, beantworte sie normal basierend auf deinem Allgemeinwissen.\n\n--- DOKUMENTEN-KONTEXT ---\n${context}\n--- ENDE DOKUMENTEN-KONTEXT ---\n\n`
         : '';
 
-    const fullPrompt = `${contextPrompt}You are GENIUS, a helpful and motivating AI learning coach. Answer the user's question in a helpful and encouraging tone, using markdown for formatting if appropriate.
-
-User Question: ${prompt}`;
+    const fullPrompt = `${GENIUS_PERSONA_INSTRUCTION}\n\n${contextPrompt}User Question: ${prompt}`;
 
     try {
         const response = await ai.models.generateContent({
@@ -36,7 +35,7 @@ export async function generateFlashcards(topic: string): Promise<{ cards: { ques
 
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
-    const prompt = `Create a set of 5 flashcards for the topic "${topic}". Each card should have a concise question and a clear answer.`;
+    const prompt = `${GENIUS_PERSONA_INSTRUCTION}\n\nDeine aktuelle Aufgabe ist es, Karteikarten als JSON-Objekt zu generieren. Behalte deine hilfreiche und ermutigende Persönlichkeit im Inhalt der Karten bei.\n\nErstelle ein Set von 5 Karteikarten zum Thema "${topic}". Jede Karte sollte eine prägnante Frage und eine klare Antwort haben.`;
 
     try {
         const response = await ai.models.generateContent({
@@ -86,11 +85,11 @@ export async function generateStudyPlan(goal: string, timeframe: string): Promis
 
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
-    const prompt = `Create a detailed, day-by-day study plan for a student.
-Goal: ${goal}
-Timeframe: ${timeframe}
+    const prompt = `${GENIUS_PERSONA_INSTRUCTION}\n\nDeine aktuelle Aufgabe ist es, einen Lernplan als JSON-Objekt zu generieren. Formuliere die Aktivitäten ermutigend und klar, um deine Persönlichkeit widerzuspiegeln.\n\nErstelle einen detaillierten, tageweisen Lernplan für einen Studenten.
+Ziel: ${goal}
+Zeitrahmen: ${timeframe}
 
-Structure the plan with daily activities. The output must be a JSON object.`;
+Strukturiere den Plan mit täglichen Aktivitäten. Die Ausgabe muss ein JSON-Objekt sein.`;
 
     try {
         const response = await ai.models.generateContent({
@@ -144,9 +143,9 @@ export async function generateLearningModule(topic: string): Promise<LearningMod
 
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
-    const prompt = `Create a structured learning module for a student on the topic "${topic}".
-The module should include an introduction, several chapters with detailed content, and 1-2 test questions per chapter to check understanding.
-The output must be a single JSON object.`;
+    const prompt = `${GENIUS_PERSONA_INSTRUCTION}\n\nDeine aktuelle Aufgabe ist es, ein Lernmodul als JSON-Objekt zu generieren. Schreibe die Einleitung, die Kapitelinhalte und die Zusammenfassung in deinem ermutigenden, klaren und wissenschaftlich fundierten Persönlichkeitsstil.\n\nErstelle ein strukturiertes Lernmodul für einen Studenten zum Thema "${topic}".
+Das Modul sollte eine Einleitung, mehrere Kapitel mit detailliertem Inhalt (im Markdown-Format) und 1-2 Testfragen pro Kapitel zur Überprüfung des Verständnisses enthalten.
+Die Ausgabe muss ein einziges JSON-Objekt sein.`;
 
     try {
         const response = await ai.models.generateContent({
@@ -193,5 +192,33 @@ The output must be a single JSON object.`;
     } catch (error) {
         console.error("Error generating learning module from Gemini:", error);
         throw new Error("Failed to generate learning module from the AI. Please try again.");
+    }
+}
+
+export async function generateLearningInsights(stats: { weeklyHours: number[], topicFocus: { topic: string, percentage: number }[] }): Promise<string> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    
+    const prompt = `${GENIUS_PERSONA_INSTRUCTION}\n\nBasierend auf den folgenden Lernstatistiken für einen Studenten namens Alex, gib einen kurzen, aufschlussreichen und motivierenden Kommentar in deinem definierten Persönlichkeitsstil ab.
+Konzentriere dich auf ein bis zwei wichtige Erkenntnisse. Halte es kurz (2-3 Sätze). Die Antwort muss auf Deutsch sein.
+
+Statistiken:
+- Lernstunden diese Woche (Mo-So): ${stats.weeklyHours.join(', ')} Stunden.
+- Themenfokus: ${stats.topicFocus.map(t => `${t.topic} (${t.percentage}%)`).join(', ')}.
+
+Generiere jetzt den Einblick:`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+        });
+        return response.text;
+    } catch (error) {
+        console.error("Error generating learning insights from Gemini:", error);
+        throw new Error("Failed to get a response from the AI for insights. Please try again.");
     }
 }

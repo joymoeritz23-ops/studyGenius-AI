@@ -16,7 +16,7 @@ type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'askin
 
 const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { sender: 'genius', text: 'Hallo Alex! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Lernplan oder stelle mir eine beliebige Frage. Ich bin GENIUS, dein persönlicher Lern-Coach.' }
+    { sender: 'genius', text: "Schön, dass du da bist, Alex! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!" }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);

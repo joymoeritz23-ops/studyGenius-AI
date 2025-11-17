@@ -41,6 +41,11 @@ const Dashboard: React.FC = () => {
   const [isExamActive, setIsExamActive] = useState(false);
   const [examTopic, setExamTopic] = useState<string | null>(null);
 
+  // --- State for cross-module feedback loops ---
+  const [planRequest, setPlanRequest] = useState<string | null>(null);
+  const [flashcardRequest, setFlashcardRequest] = useState<string | null>(null);
+
+
   useEffect(() => {
     const checkProfile = async () => {
       setProfileError(null);
@@ -125,6 +130,20 @@ const Dashboard: React.FC = () => {
     setIsExamActive(false);
     setExamTopic(null);
   };
+  
+  const handleGeneratePlanFromExam = (topics: string[]) => {
+      const goal = `Meine Schwächen aus der letzten Klausur verbessern: ${topics.join(', ')}`;
+      setPlanRequest(goal);
+      handleExamFinish();
+      setTimeout(() => document.getElementById('study-planner-section')?.scrollIntoView({ behavior: 'smooth' }), 100);
+  };
+
+  const handleGenerateFlashcardsFromExam = (topics: string[]) => {
+      const topic = `Meine Schwächen: ${topics.join(', ')}`;
+      setFlashcardRequest(topic);
+      handleExamFinish();
+      setTimeout(() => document.getElementById('flashcards-section')?.scrollIntoView({ behavior: 'smooth' }), 100);
+  };
 
   if (isLoadingProfile) {
     return (
@@ -165,6 +184,8 @@ const Dashboard: React.FC = () => {
           topic={examTopic}
           profile={profile}
           onFinish={handleExamFinish}
+          onGeneratePlanFromResults={handleGeneratePlanFromExam}
+          onGenerateFlashcardsFromResults={handleGenerateFlashcardsFromExam}
         />
       )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -198,11 +219,15 @@ const Dashboard: React.FC = () => {
             onFlashcardAction={handleInspirationFlashcardAction}
             onStartExam={handleStartExam}
           />
-          <StudyPlanner 
-            profile={profile} 
-            onStartTopic={handleStartLearning}
-            onStartExam={handleStartExam}
-          />
+          <div id="study-planner-section">
+            <StudyPlanner 
+              profile={profile} 
+              onStartTopic={handleStartLearning}
+              onStartExam={handleStartExam}
+              planRequest={planRequest}
+              onPlanRequestHandled={() => setPlanRequest(null)}
+            />
+          </div>
           <div id="timer-section">
             <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
           </div>
@@ -211,6 +236,8 @@ const Dashboard: React.FC = () => {
               profile={profile} 
               initialTopic={flashcardTopic}
               onInitialTopicHandled={() => setFlashcardTopic(null)}
+              flashcardRequest={flashcardRequest}
+              onFlashcardRequestHandled={() => setFlashcardRequest(null)}
             />
           </div>
           <DocumentLibrary 

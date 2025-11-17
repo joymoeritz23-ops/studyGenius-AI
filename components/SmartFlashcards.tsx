@@ -11,9 +11,11 @@ interface SmartFlashcardsProps {
     profile: UserProfile;
     initialTopic: string | null;
     onInitialTopicHandled: () => void;
+    flashcardRequest: string | null;
+    onFlashcardRequestHandled: () => void;
 }
 
-const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic, onInitialTopicHandled }) => {
+const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic, onInitialTopicHandled, flashcardRequest, onFlashcardRequestHandled }) => {
     const { trackEvent } = useGamification();
     const { addNotification } = useNotifications();
     const [topic, setTopic] = useState('');
@@ -33,6 +35,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic
     
     // Feynman "Deep Dive" mode state
     const [isFeynmanMode, setIsFeynmanMode] = useState(false);
+    const [feynmanInitialTopic, setFeynmanInitialTopic] = useState<string | null>(null);
     const [feynmanCardView, setFeynmanCardView] = useState<keyof FeynmanFlashcard | null>(null);
 
 
@@ -89,6 +92,14 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic
             onInitialTopicHandled();
         }
     }, [initialTopic, onInitialTopicHandled, generateAndSave]);
+
+    useEffect(() => {
+        if (flashcardRequest) {
+            setFeynmanInitialTopic(flashcardRequest);
+            setIsFeynmanMode(true);
+            onFlashcardRequestHandled();
+        }
+    }, [flashcardRequest, onFlashcardRequestHandled]);
 
     
     const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -276,9 +287,14 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic
              {isFeynmanMode && (
                 <FeynmanFlashcardGenerator 
                     profile={profile}
-                    onClose={() => setIsFeynmanMode(false)}
+                    initialTopic={feynmanInitialTopic}
+                    onClose={() => {
+                        setIsFeynmanMode(false);
+                        setFeynmanInitialTopic(null);
+                    }}
                     onDeckCreated={() => {
                         setIsFeynmanMode(false);
+                        setFeynmanInitialTopic(null);
                         fetchDecks();
                     }}
                 />

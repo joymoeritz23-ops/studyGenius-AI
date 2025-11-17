@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { generateMockExam, evaluateMockExam } from '../services/geminiService';
 import { saveExamResult } from '../services/examService';
 import type { MockExamQuestion, UserProfile, UserAnswer, ExamEvaluation } from '../types';
-import { SparklesIcon, XMarkIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon } from './icons';
+import { SparklesIcon, XMarkIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CalendarDaysIcon, BrainCircuitIcon } from './icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -10,6 +10,8 @@ interface MockExamProps {
     topic: string;
     profile: UserProfile;
     onFinish: () => void;
+    onGeneratePlanFromResults: (topics: string[]) => void;
+    onGenerateFlashcardsFromResults: (topics: string[]) => void;
 }
 
 type ExamPhase = 'loading_questions' | 'in_progress' | 'evaluating' | 'results';
@@ -22,7 +24,7 @@ const formatTime = (seconds: number) => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish }) => {
+const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish, onGeneratePlanFromResults, onGenerateFlashcardsFromResults }) => {
     const [phase, setPhase] = useState<ExamPhase>('loading_questions');
     const [questions, setQuestions] = useState<MockExamQuestion[]>([]);
     const [userAnswers, setUserAnswers] = useState<UserAnswer[]>([]);
@@ -30,6 +32,7 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish }) => {
     const [evaluation, setEvaluation] = useState<ExamEvaluation | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [timeLeft, setTimeLeft] = useState(EXAM_DURATION_SECONDS);
+    const [actionTaken, setActionTaken] = useState<{ plan: boolean, cards: boolean }>({ plan: false, cards: false });
 
     useEffect(() => {
         const fetchQuestions = async () => {
@@ -200,7 +203,8 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish }) => {
                 <div className="bg-brand-primary/30 p-4 rounded-lg mb-6">
                     <h3 className="font-bold text-lg mb-2 text-brand-text">💡 Gesamt-Feedback von GENIUS</h3>
                     <div className="prose prose-sm prose-invert max-w-none">
-                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{evaluation.overallFeedback}</ReactMarkdown>
+                         {/* FIX: Use the imported name 'remarkGfm' instead of 'gfm'. */}
+<ReactMarkdown remarkPlugins={[remarkGfm]}>{evaluation.overallFeedback}</ReactMarkdown>
                     </div>
                 </div>
 
@@ -218,6 +222,34 @@ const MockExam: React.FC<MockExamProps> = ({ topic, profile, onFinish }) => {
                         </ul>
                     </div>
                 </div>
+
+                {evaluation.areasForImprovement.length > 0 && (
+                     <div className="bg-brand-surface border border-brand-primary p-4 rounded-lg mb-8">
+                        <h3 className="font-bold text-lg mb-3 text-brand-text">Nächste Schritte</h3>
+                        <div className="flex flex-col sm:flex-row gap-4">
+                            <button 
+                                onClick={() => {
+                                    onGeneratePlanFromResults(evaluation.areasForImprovement);
+                                    setActionTaken(prev => ({ ...prev, plan: true }));
+                                }}
+                                disabled={actionTaken.plan}
+                                className="flex-1 flex items-center justify-center gap-2 bg-brand-primary text-brand-text font-semibold p-3 rounded-lg hover:bg-brand-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                <CalendarDaysIcon className="w-5 h-5"/>
+                                {actionTaken.plan ? 'Lernplan erstellt!' : 'Lernplan für Schwächen erstellen'}
+                            </button>
+                            <button 
+                                onClick={() => {
+                                    onGenerateFlashcardsFromResults(evaluation.areasForImprovement);
+                                    setActionTaken(prev => ({ ...prev, cards: true }));
+                                }}
+                                disabled={actionTaken.cards}
+                                className="flex-1 flex items-center justify-center gap-2 bg-brand-primary text-brand-text font-semibold p-3 rounded-lg hover:bg-brand-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                                <BrainCircuitIcon className="w-5 h-5"/>
+                                {actionTaken.cards ? 'Karten erstellt!' : 'Deep Dive Karten erstellen'}
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 <div>
                     <h3 className="font-bold text-lg mb-4 text-brand-text">Detaillierte Auswertung</h3>

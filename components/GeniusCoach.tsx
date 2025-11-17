@@ -260,24 +260,22 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     setIsLoading(true);
 
     try {
-        const mimeType = file.type || 'application/octet-stream';
+        const base64Data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
 
-        if (mimeType.startsWith('image/')) {
-            const base64Data = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-            onSetDocumentContext({ name: file.name, mimeType, content: `[Bildkontext: ${file.name}]`, base64Data });
-        } else if (mimeType === 'application/pdf') {
-            onSetDocumentContext({ name: file.name, mimeType, content: `[PDF Kontext: ${file.name}. Der Inhalt von PDFs kann derzeit nicht gelesen werden, aber GENIUS weiß, dass du es als Referenz verwendest.]` });
-        } else { // Text files
-            const content = await file.text();
-            onSetDocumentContext({ name: file.name, mimeType, content });
-        }
+        const mimeType = file.type || 'application/octet-stream';
+        onSetDocumentContext({
+            name: file.name,
+            mimeType,
+            content: `[Inhalt der Datei ${file.name} wurde als Anhang gesendet.]`,
+            base64Data,
+        });
     } catch (e) {
-        addMessage('genius', `Entschuldigung, ich konnte die angehängte Datei nicht lesen. Grund: ${e instanceof Error ? e.message : 'Unbekannter Fehler'}.`, true);
+        addMessage('genius', `Entschuldigung, ich konnte die angehängte Datei nicht verarbeiten. Grund: ${e instanceof Error ? e.message : 'Unbekannter Fehler'}.`, true);
     } finally {
         setIsLoading(false);
         if (fileInputRef.current) {
@@ -329,7 +327,8 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
                 )}
                 <div className={`max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-primary text-brand-text rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-bg text-brand-text rounded-bl-none')}`}>
                    <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-headings:my-2">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {/* FIX: Use the imported name 'remarkGfm' instead of 'gfm'. */}
+<ReactMarkdown remarkPlugins={[remarkGfm]}>
                         {msg.text}
                       </ReactMarkdown>
                     </div>

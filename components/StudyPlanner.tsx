@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import type { PlanDay, UserProfile } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
 import { CalendarDaysIcon, SparklesIcon, DocumentCheckIcon, CheckCircleIcon } from './icons';
@@ -8,9 +8,11 @@ interface StudyPlannerProps {
   profile: UserProfile;
   onStartTopic: (topic: string) => void;
   onStartExam: (topic: string) => void;
+  planRequest: string | null;
+  onPlanRequestHandled: () => void;
 }
 
-const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic, onStartExam }) => {
+const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic, onStartExam, planRequest, onPlanRequestHandled }) => {
   const { trackEvent } = useGamification();
   const [goal, setGoal] = useState('');
   const [timeframe, setTimeframe] = useState('');
@@ -46,6 +48,19 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic, onSt
       setIsLoading(false);
     }
   };
+  
+  useEffect(() => {
+    if (planRequest) {
+      setGoal(planRequest);
+      setTimeframe('in 1 Woche'); // Default timeframe for exam follow-up
+      // Use a timeout to allow state to update before generating
+      setTimeout(() => {
+        handleGenerate();
+      }, 0);
+      onPlanRequestHandled();
+    }
+  }, [planRequest, onPlanRequestHandled]);
+
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {

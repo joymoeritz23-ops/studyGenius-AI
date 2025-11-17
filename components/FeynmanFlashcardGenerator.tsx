@@ -10,16 +10,17 @@ interface FeynmanFlashcardGeneratorProps {
     profile: UserProfile;
     onClose: () => void;
     onDeckCreated: () => void;
+    initialTopic?: string | null;
 }
 
 type GenerationPhase = 'setup' | 'concept_review' | 'card_generation' | 'deck_preview' | 'saving';
 
-const FeynmanFlashcardGenerator: React.FC<FeynmanFlashcardGeneratorProps> = ({ profile, onClose, onDeckCreated }) => {
+const FeynmanFlashcardGenerator: React.FC<FeynmanFlashcardGeneratorProps> = ({ profile, onClose, onDeckCreated, initialTopic }) => {
     const { trackEvent } = useGamification();
     const { addNotification } = useNotifications();
 
     const [phase, setPhase] = useState<GenerationPhase>('setup');
-    const [topic, setTopic] = useState('');
+    const [topic, setTopic] = useState(initialTopic || '');
     const [goal, setGoal] = useState('Tiefes Verständnis erlangen');
     const [concepts, setConcepts] = useState<string[]>([]);
     const [generatedCards, setGeneratedCards] = useState<FeynmanFlashcard[]>([]);
@@ -27,7 +28,7 @@ const FeynmanFlashcardGenerator: React.FC<FeynmanFlashcardGeneratorProps> = ({ p
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const handleStartConceptGeneration = async () => {
+    const handleStartConceptGeneration = useCallback(async () => {
         if (!topic.trim()) return;
         setIsLoading(true);
         setError(null);
@@ -40,7 +41,13 @@ const FeynmanFlashcardGenerator: React.FC<FeynmanFlashcardGeneratorProps> = ({ p
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [topic, profile]);
+    
+    useEffect(() => {
+        if (initialTopic) {
+            handleStartConceptGeneration();
+        }
+    }, [initialTopic, handleStartConceptGeneration]);
     
     const startCardGeneration = useCallback(() => {
         setPhase('card_generation');

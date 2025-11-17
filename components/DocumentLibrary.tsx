@@ -114,22 +114,19 @@ const DocumentLibrary: React.FC<DocumentLibraryProps> = ({ onSetDocumentContext,
         setError(null);
         try {
             const { blob } = await getDocumentContent(doc.storage_path);
-            const mimeType = blob.type || 'application/octet-stream';
-
-            if (mimeType.startsWith('image/')) {
-                const base64Data = await new Promise<string>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(blob);
-                });
-                onSetDocumentContext({ name: doc.file_name, mimeType, content: `[Bildkontext: ${doc.file_name}]`, base64Data });
-            } else if (mimeType === 'application/pdf') {
-                onSetDocumentContext({ name: doc.file_name, mimeType, content: `[PDF Kontext: ${doc.file_name}. Der Inhalt von PDFs kann derzeit nicht gelesen werden, aber GENIUS weiß, dass du es als Referenz verwendest.]` });
-            } else { // Text files
-                const content = await blob.text();
-                onSetDocumentContext({ name: doc.file_name, mimeType, content });
-            }
+            const base64Data = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+            
+            onSetDocumentContext({
+                name: doc.file_name,
+                mimeType: blob.type || 'application/octet-stream',
+                content: `[Inhalt der Datei ${doc.file_name} wurde als Anhang gesendet.]`,
+                base64Data,
+            });
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Fehler beim Laden des Inhalts');
         } finally {

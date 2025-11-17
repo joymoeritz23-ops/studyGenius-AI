@@ -12,19 +12,27 @@ export async function generateResponse(prompt: string, profile: UserProfile, con
     const model = 'gemini-2.5-flash';
     const parts: Part[] = [];
     let systemInstruction = createPersonaInstruction(profile);
+    let textPrompt = '';
 
-    if (context?.mimeType.startsWith('image/') && context.base64Data) {
+    if (context?.base64Data) {
         parts.push({
             inlineData: {
                 mimeType: context.mimeType,
                 data: context.base64Data,
             },
         });
-    }
 
-    let textPrompt = '';
-    if (context) {
-        // We prepend the context instruction to the system instruction for higher priority.
+        const contextSystemInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT REGELN (HÖCHSTE PRIORITÄT)
+
+Eine Datei namens "${context.name}" wurde mit dieser Anfrage gesendet. Deine Antwort MUSS sich auf den Inhalt dieser Datei beziehen und sie als primäre Informationsquelle behandeln. Wenn du Informationen aus der Datei verwendest, beginne deine Antwort mit: "Laut dem Dokument '${context.name}'...".
+---
+`;
+        systemInstruction = contextSystemInstruction + "\n" + systemInstruction;
+        textPrompt += `Beziehe dich auf das mitgelieferte Dokument ("${context.name}"), um die folgende Frage zu beantworten.\n\n`;
+
+    } else if (context) { // Fallback for old context without base64 or if base64 fails
         const contextSystemInstruction = `
 ---
 # 📜 DOKUMENTEN-KONTEXT REGELN (HÖCHSTE PRIORITÄT)
@@ -42,10 +50,6 @@ ${context.content}
 ---
 `;
         systemInstruction = contextSystemInstruction + "\n" + systemInstruction;
-
-        if (context.mimeType.startsWith('image/')) {
-             textPrompt += `Beziehe dich auf das mitgelieferte Bild (Dateiname: "${context.name}"), um die folgende Frage zu beantworten.\n\n`;
-        }
     }
     
     textPrompt += `Frage des Nutzers: ${prompt}`;
@@ -314,9 +318,24 @@ export async function generateMasterclass(topic: string, profile: UserProfile, c
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
     let systemInstruction = createPersonaInstruction(profile);
+    const parts: Part[] = [];
 
     let contextInstruction = '';
-    if (context) {
+    if (context?.base64Data) {
+        parts.push({
+            inlineData: {
+                mimeType: context.mimeType,
+                data: context.base64Data,
+            },
+        });
+         contextInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT FÜR MASTERCLASS
+
+**WICHTIG:** Deine Lektion muss sich primär auf den Inhalt des angehängten Dokuments ("${context.name}") stützen. Erwähne den Namen des Dokuments in deiner Einleitung.
+---
+`;
+    } else if (context) {
          contextInstruction = `
 ---
 # 📜 DOKUMENTEN-KONTEXT FÜR MASTERCLASS
@@ -364,11 +383,12 @@ Beginne jetzt mit dem ersten Schritt, der Einführung in die Grundlagen. Halte d
     systemInstruction = masterclassSystemInstruction + "\n" + systemInstruction;
 
     const prompt = `Beginne jetzt mit der Masterclass für ${profile.name} zum Thema "${topic}". Starte mit Schritt 1: Den Grundlagen.`;
+    parts.push({ text: prompt });
 
     try {
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
-            contents: prompt,
+            contents: { parts: parts },
             config: {
                 systemInstruction: systemInstruction,
             }

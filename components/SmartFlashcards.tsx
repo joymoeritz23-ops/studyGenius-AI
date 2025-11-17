@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { Flashcard, FlashcardWithId, FlashcardDeck, UserProfile } from '../types';
 import { generateFlashcards } from '../services/geminiService';
 import { getFlashcardDecks, saveFlashcards } from '../services/flashcardService';
@@ -8,9 +8,11 @@ import { useNotifications } from './Notifications';
 
 interface SmartFlashcardsProps {
     profile: UserProfile;
+    initialTopic: string | null;
+    onInitialTopicHandled: () => void;
 }
 
-const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
+const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile, initialTopic, onInitialTopicHandled }) => {
     const { trackEvent } = useGamification();
     const { addNotification } = useNotifications();
     const [topic, setTopic] = useState('');
@@ -28,7 +30,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
     const [isFlipped, setIsFlipped] = useState(false);
     const [animationKey, setAnimationKey] = useState(0);
 
-    const fetchDecks = async () => {
+    const fetchDecks = useCallback(async () => {
         setIsFetchingDecks(true);
         try {
             const fetchedDecks = await getFlashcardDecks();
@@ -38,34 +40,50 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
         } finally {
             setIsFetchingDecks(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchDecks();
-    }, []);
-
-    const handleGenerate = async () => {
-        if (!topic.trim() || isLoading) return;
+    }, [fetchDecks]);
+    
+    const generateAndSave = useCallback(async (topicToGenerate: string) => {
+        if (!topicToGenerate.trim() || isLoading) return;
         setIsLoading(true);
         setError(null);
 
         try {
-            const result = await generateFlashcards(topic, profile);
+            const result = await generateFlashcards(topicToGenerate, profile);
             if (result.cards && result.cards.length > 0) {
-                await saveFlashcards(`Manuell: ${topic}`, result.cards);
-                addNotification('Erfolg!', `Neues Deck "${topic}" wurde gespeichert.`);
+                const deckName = topicToGenerate.length > 40 ? `Inspiration: ${topicToGenerate.substring(0, 37)}...` : `Inspiration: ${topicToGenerate}`;
+                await saveFlashcards(deckName, result.cards);
+                addNotification('Erfolg!', `Neues Deck "${deckName}" wurde gespeichert.`);
                 trackEvent('flashcards_generated');
                 setTopic('');
-                await fetchDecks(); // Refresh deck list
+                await fetchDecks(); 
             } else {
                 setError('Die KI konnte keine Karteikarten für dieses Thema erstellen.');
+                addNotification('Fehler', 'Konnte keine Karteikarten erstellen.', 'level');
             }
         } catch (e) {
-            setError(e instanceof Error ? e.message : 'Ein unbekannter Fehler ist aufgetreten.');
+            const errorMessage = e instanceof Error ? e.message : 'Ein unbekannter Fehler ist aufgetreten.';
+            setError(errorMessage);
+            addNotification('Fehler', errorMessage, 'level');
         } finally {
             setIsLoading(false);
         }
+    }, [profile, isLoading, addNotification, trackEvent, fetchDecks]);
+
+    const handleGenerate = () => {
+        generateAndSave(topic);
     };
+
+    useEffect(() => {
+        if (initialTopic) {
+            generateAndSave(initialTopic);
+            onInitialTopicHandled();
+        }
+    }, [initialTopic, onInitialTopicHandled, generateAndSave]);
+
     
     const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
@@ -92,7 +110,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
     
     const prevCard = () => {
         if (currentCardIndex > 0) {
-            setCurrentCardIndex(prev => prev + 1);
+            setCurrentCardIndex(prev => prev - 1); // FIX: was prev + 1
             setIsFlipped(false);
             setAnimationKey(prev => prev + 1);
         }
@@ -141,7 +159,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
                     className="flex-1 bg-brand-primary border border-brand-secondary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
                     disabled={isLoading}
                 />
-                <button onClick={handleGenerate} disabled={isLoading || !topic.trim()} className="bg-brand-accent text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-400 transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed">
+                <button onClick={handleGenerate} disabled={isLoading || !topic.trim()} className="bg-brand-accent text-brand-bg font-bold py-2 px-3 rounded-lg hover:bg-brand-accent-hover transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed">
                     {isLoading ? '...' : 'Go'}
                 </button>
             </div>
@@ -165,7 +183,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
                 <button onClick={prevCard} disabled={currentCardIndex === 0} className="p-2 rounded-full hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed">
                     <ChevronLeftIcon className="w-6 h-6 text-brand-text"/>
                 </button>
-                <button onClick={flipCard} className="flex items-center gap-2 bg-brand-secondary text-white font-bold py-2 px-4 rounded-lg hover:bg-brand-primary transition-colors text-sm">
+                <button onClick={flipCard} className="flex items-center gap-2 bg-brand-secondary text-brand-bg font-bold py-2 px-4 rounded-lg hover:bg-brand-primary transition-colors text-sm">
                     <SwitchHorizontalIcon className="w-5 h-5"/>
                     Umdrehen
                 </button>
@@ -173,7 +191,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
                     <ChevronRightIcon className="w-6 h-6 text-brand-text"/>
                 </button>
             </div>
-             <button onClick={endSession} className="mt-4 bg-brand-primary text-white font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary transition-colors w-full text-sm">
+             <button onClick={endSession} className="mt-4 bg-brand-primary text-brand-bg font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary/50 transition-colors w-full text-sm">
                 Zur Deck-Auswahl
             </button>
         </div>

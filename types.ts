@@ -141,6 +141,7 @@ export interface UserProfile {
 
 // --- New types for Inspiration Hub ---
 export interface InspirationPrompt {
+    id: string;
     subject: string;
     prompt: string;
     ageRange: string;

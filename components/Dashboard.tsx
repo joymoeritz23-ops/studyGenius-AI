@@ -32,6 +32,11 @@ const Dashboard: React.FC = () => {
   const [isTipLoading, setIsTipLoading] = useState<boolean>(true);
   const [workSessionCounter, setWorkSessionCounter] = useState<number>(0);
 
+  // --- State for Inspiration Hub actions ---
+  const [actionablePrompt, setActionablePrompt] = useState<string | null>(null);
+  const [flashcardTopic, setFlashcardTopic] = useState<string | null>(null);
+
+
   useEffect(() => {
     const checkProfile = async () => {
       setProfileError(null);
@@ -43,6 +48,7 @@ const Dashboard: React.FC = () => {
         // This might happen if Supabase is not configured yet. The UI will guide the user.
         setProfileError(`Fehler beim Laden des Profils: ${error instanceof Error ? error.message : 'Unbekannter Fehler'}. Bitte lade die Seite neu.`);
       } finally {
+        // FIX: Corrected state setter from setIsLoading to setIsLoadingProfile
         setIsLoadingProfile(false);
       }
     };
@@ -95,6 +101,16 @@ const Dashboard: React.FC = () => {
     setProfile(savedProfile);
     setProfileError(null);
   };
+  
+  const handleInspirationPromptAction = (prompt: string) => {
+    setActionablePrompt(prompt);
+    document.getElementById('genius-coach-section')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleInspirationFlashcardAction = (topic: string) => {
+    setFlashcardTopic(topic);
+    document.getElementById('flashcards-section')?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   if (isLoadingProfile) {
     return (
@@ -138,6 +154,8 @@ const Dashboard: React.FC = () => {
           onSessionEnd={handleEndLearning}
           activeDocument={activeDocument}
           onSetDocumentContext={handleSetDocumentContext}
+          actionablePrompt={actionablePrompt}
+          onActionablePromptHandled={() => setActionablePrompt(null)}
         />
       </div>
 
@@ -152,13 +170,17 @@ const Dashboard: React.FC = () => {
           isLoading={isTipLoading}
           onNewTipRequest={() => fetchHealthTip('GENERAL_WELLBEING')}
         />
-        <InspirationHub />
+        <InspirationHub onPromptAction={handleInspirationPromptAction} onFlashcardAction={handleInspirationFlashcardAction} />
         <StudyPlanner profile={profile} onStartTopic={handleStartLearning} />
         <div id="timer-section">
           <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
         </div>
         <div id="flashcards-section">
-          <SmartFlashcards profile={profile}/>
+          <SmartFlashcards 
+            profile={profile} 
+            initialTopic={flashcardTopic}
+            onInitialTopicHandled={() => setFlashcardTopic(null)}
+          />
         </div>
         <DocumentLibrary 
           onSetDocumentContext={handleSetDocumentContext}

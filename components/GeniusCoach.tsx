@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningModule, DocumentContext, UserProfile } from '../types';
@@ -15,11 +15,13 @@ interface GeniusCoachProps {
   onSessionEnd: () => void;
   activeDocument: DocumentContext | null;
   onSetDocumentContext: (doc: DocumentContext | null) => void;
+  actionablePrompt: string | null;
+  onActionablePromptHandled: () => void;
 }
 
 type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'asking_question' | 'evaluating' | 'summary' | 'finished';
 
-const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
+const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessionEnd, activeDocument, onSetDocumentContext, actionablePrompt, onActionablePromptHandled }) => {
   const { trackEvent } = useGamification();
   const { addNotification } = useNotifications();
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -55,6 +57,31 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
     setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
   };
+  
+  const sendProgrammaticMessage = useCallback(async (messageText: string) => {
+      if (!messageText.trim() || isLoading) return;
+  
+      addMessage('user', messageText);
+      setIsLoading(true);
+      setLastMasterclass(null);
+      
+      try {
+          const responseText = await generateResponse(messageText, profile, activeDocument);
+          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
+      } catch (error) {
+          addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
+      } finally {
+          setIsLoading(false);
+      }
+  }, [profile, activeDocument, isLoading]);
+  
+  useEffect(() => {
+      if (actionablePrompt) {
+          sendProgrammaticMessage(`Lass uns diese Idee vertiefen: "${actionablePrompt}"`);
+          onActionablePromptHandled();
+      }
+  }, [actionablePrompt, onActionablePromptHandled, sendProgrammaticMessage]);
+
 
   const startLearningSession = async (topic: string) => {
     setSessionState('generating');
@@ -128,12 +155,11 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     if (!input.trim() || isLoading) return;
 
     const userInput = input;
-    addMessage('user', userInput);
     setInput('');
-    setIsLoading(true);
-    setLastMasterclass(null);
 
     if (sessionState === 'asking_question' && learningModule) {
+      addMessage('user', userInput);
+      setIsLoading(true);
       setSessionState('evaluating');
       const question = learningModule.chapters[currentChapterIndex].testQuestions[currentQuestionIndex].question;
       const evalPrompt = `Evaluate the student's answer to the question.
@@ -162,14 +188,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     }
     
     // Default chat behavior
-    try {
-      const responseText = await generateResponse(userInput, profile, activeDocument);
-      addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
-    } catch (error) {
-      addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
-    } finally {
-      setIsLoading(false);
-    }
+    sendProgrammaticMessage(userInput);
   };
 
   const handleRequestMasterclass = async () => {

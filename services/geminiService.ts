@@ -456,11 +456,7 @@ Du übernimmst die Rolle eines Experten für die Gestaltung von Lehrplänen für
 Du bist ein Experte für die Gestaltung von Lehrplänen für den Hausunterricht, mit tiefgreifendem Wissen in Pädagogik, Kinderentwicklung und effektiven Lehrstrategien für verschiedene Altersgruppen und Lernstile.
 
 #ANTWORT-RICHTLINIEN:
-Generiere 13 Anregungen, die jeweils Folgendes enthalten:
-- Fachgebiet
-- Anregung
-- Ziel-Altersgruppe
-- Schlüsselfähigkeiten (3 pro Anregung)
+Generiere 13 Anregungen als JSON-Objekt.
 
 Die Anregungen sollten:
 - Nachdenklich stimmend, altersgerecht und fesselnd sein
@@ -479,24 +475,9 @@ Die Anregungen sollten:
 - Ziel-Altersgruppe für die Anregungen: ${ageRange}
 - Bevorzugte Fachgebiete: ${subjects}
 - Stil oder Philosophie des Hausunterrichts: ${style}
-
-#ANTWORTFORMAT (HALTE DIESES FORMAT GENAU EIN):
-1. [Fachgebiet]: [Anregung]
-(Altersgruppe: [X]-[Y] Jahre)
-(Schlüsselfähigkeiten: [Fähigkeit 1], [Fähigkeit 2], [Fähigkeit 3])
-
-2. [Fachgebiet]: [Anregung]
-(Altersgruppe: [X]-[Y] Jahre)
-(Schlüsselfähigkeiten: [Fähigkeit 1], [Fähigkeit 2], [Fähigkeit 3])
-
-...
-
-13. [Fachgebiet]: [Anregung]
-(Altersgruppe: [X]-[Y] Jahre)
-(Schlüsselfähigkeiten: [Fähigkeit 1], [Fähigkeit 2], [Fähigkeit 3])
 `;
     
-    const prompt = "Generiere jetzt die 13 Anregungen basierend auf den bereitgestellten Nutzerinformationen.";
+    const prompt = "Generiere jetzt die 13 Anregungen als JSON-Objekt basierend auf den bereitgestellten Nutzerinformationen.";
 
     try {
         const response = await ai.models.generateContent({
@@ -504,45 +485,38 @@ Die Anregungen sollten:
             contents: prompt,
             config: {
                 systemInstruction: systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        prompts: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    subject: { type: Type.STRING, description: "Das Fachgebiet" },
+                                    prompt: { type: Type.STRING, description: "Die konkrete Anregung oder Projektaufgabe." },
+                                    ageRange: { type: Type.STRING, description: "Die Ziel-Altersgruppe, z.B. '14-16 Jahre'." },
+                                    skills: {
+                                        type: Type.ARRAY,
+                                        description: "Drei Schlüsselfähigkeiten, die gefördert werden.",
+                                        items: { type: Type.STRING }
+                                    }
+                                },
+                                required: ["subject", "prompt", "ageRange", "skills"]
+                            }
+                        }
+                    },
+                    required: ["prompts"]
+                }
             }
         });
 
-        const responseText = response.text;
-        // Parse the structured response into an array of objects
-        const prompts: InspirationPrompt[] = [];
-        const regex = /\d+\.\s*\[(.*?)\]:\s*(.*?)\s*\(Altersgruppe:\s*(.*?)\)\s*\(Schlüsselfähigkeiten:\s*(.*?)\)/g;
-        let match;
-
-        while ((match = regex.exec(responseText)) !== null) {
-            prompts.push({
-                subject: match[1].trim(),
-                prompt: match[2].trim(),
-                ageRange: match[3].trim(),
-                skills: match[4].split(',').map(skill => skill.trim()),
-            });
-        }
+        const jsonString = response.text.trim();
+        const result = JSON.parse(jsonString) as { prompts: Omit<InspirationPrompt, 'id'>[] };
         
-        if (prompts.length === 0 && responseText) {
-             // Fallback for slight format variations
-            const lines = responseText.split('\n').filter(line => line.trim().length > 0);
-            for (let i = 0; i < lines.length; i++) {
-                if (lines[i].match(/^\d+\.\s*\[/)) {
-                    try {
-                         const subject = lines[i].match(/\[(.*?)\]/)?.[1] || '';
-                         const promptText = lines[i].split(']:')[1]?.trim() || '';
-                         const ageRange = lines[i+1]?.match(/\((.*)\)/)?.[1] || '';
-                         const skills = lines[i+2]?.match(/\((.*)\)/)?.[1]?.split(':')[1]?.split(',').map(s => s.trim()) || [];
-                         if (subject && promptText && ageRange && skills.length > 0) {
-                            prompts.push({ subject, prompt: promptText, ageRange, skills });
-                         }
-                    } catch (e) {
-                        console.error("Error parsing fallback prompt line:", e);
-                    }
-                }
-            }
-        }
-        
-        return prompts;
+        // Add a unique ID to each prompt for React keys
+        return result.prompts.map(p => ({...p, id: crypto.randomUUID() }));
 
     } catch (error) {
         console.error("Error generating inspiration prompts:", error);

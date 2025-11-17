@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { LightBulbIcon, SparklesIcon } from './icons';
+import { LightBulbIcon, SparklesIcon, ChatBubbleOvalLeftEllipsisIcon, RectangleStackIcon } from './icons';
 import { generateInspirationPrompts } from '../services/geminiService';
 import type { InspirationPrompt } from '../types';
 
-const InspirationHub: React.FC = () => {
+interface InspirationHubProps {
+    onPromptAction: (prompt: string) => void;
+    onFlashcardAction: (topic: string) => void;
+}
+
+const InspirationHub: React.FC<InspirationHubProps> = ({ onPromptAction, onFlashcardAction }) => {
     const [ageRange, setAgeRange] = useState('14-16');
     const [subjects, setSubjects] = useState('Geschichte, Wissenschaft');
     const [style, setStyle] = useState('Projektbasiertes Lernen');
@@ -83,16 +88,25 @@ const InspirationHub: React.FC = () => {
             
             {prompts.length > 0 && (
                 <div className="mt-4 space-y-3 max-h-80 overflow-y-auto pr-2 animate-fade-in">
-                    {prompts.map((p, index) => (
-                        <div key={index} className="bg-brand-primary/50 p-3 rounded-lg">
+                    {prompts.map((p) => (
+                        <div key={p.id} className="bg-brand-primary/50 p-3 rounded-lg">
                             <p className="font-bold text-sm text-brand-text mb-1">
                                 <span className="text-brand-accent">{p.subject}:</span> {p.prompt}
                             </p>
                             <p className="text-xs text-brand-text-secondary mb-2">{p.ageRange}</p>
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 {p.skills.map((skill, i) => (
                                     <span key={i} className="text-xs bg-brand-secondary/30 text-brand-text-secondary px-2 py-0.5 rounded-full">{skill}</span>
                                 ))}
+                                <div className="flex-grow"></div>
+                                <div className="flex gap-1">
+                                     <button onClick={() => onPromptAction(p.prompt)} title="Mit GENIUS vertiefen" className="p-1.5 rounded-md hover:bg-brand-secondary/50 transition-colors">
+                                        <ChatBubbleOvalLeftEllipsisIcon className="w-4 h-4 text-brand-text-secondary" />
+                                    </button>
+                                     <button onClick={() => onFlashcardAction(p.prompt)} title="Lernkarten erstellen" className="p-1.5 rounded-md hover:bg-brand-secondary/50 transition-colors">
+                                        <RectangleStackIcon className="w-4 h-4 text-brand-text-secondary" />
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     ))}

@@ -71,3 +71,39 @@ export interface LearningModule {
   chapters: Chapter[];
   summary: string;
 }
+
+// --- New types for Gamification ---
+
+export type GamificationEvent =
+  | 'task_completed'
+  | 'work_session_completed'
+  | 'flashcards_generated'
+  | 'guided_session_completed';
+
+export interface AchievementDefinition {
+    id: string;
+    name: string;
+    description: string;
+    condition: (state: GamificationState) => boolean;
+    xp: number;
+}
+
+export interface AchievementStatus {
+    id: string;
+    unlocked: boolean;
+    unlockedAt?: number;
+}
+
+export interface GamificationState {
+    xp: number;
+    level: number;
+    currentStreak: number;
+    lastActivityDate: number | null;
+    achievements: AchievementStatus[];
+    stats: {
+        tasksCompleted: number;
+        workSessionsCompleted: number;
+        flashcardsGenerated: number;
+        guidedSessionsCompleted: number;
+    };
+}

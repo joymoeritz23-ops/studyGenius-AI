@@ -1,6 +1,6 @@
-
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { PlayIcon, PauseIcon, RefreshIcon, ClockIcon } from './icons';
+import { useGamification } from '../hooks/useGamification';
 
 type TimerMode = 'Pomodoro' | 'Timeboxing' | 'Flow';
 type SessionType = 'Work' | 'Short Break' | 'Long Break';
@@ -20,6 +20,7 @@ const formatTime = (seconds: number) => {
 };
 
 const Timer: React.FC = () => {
+    const { trackEvent } = useGamification();
     const [mode, setMode] = useState<TimerMode>('Pomodoro');
     const [isActive, setIsActive] = useState(false);
     const [sessionType, setSessionType] = useState<SessionType>('Work');
@@ -45,6 +46,26 @@ const Timer: React.FC = () => {
         setTimeLeft(initialTime);
     }, [initialTime]);
     
+    const handleTimerEnd = () => {
+        setIsActive(false);
+        if (mode === 'Pomodoro') {
+            if (sessionType === 'Work') {
+                trackEvent('work_session_completed');
+                const newPomodoroCount = pomodoroCount + 1;
+                setPomodoroCount(newPomodoroCount);
+                if (newPomodoroCount % 4 === 0) {
+                    setSessionType('Long Break');
+                } else {
+                    setSessionType('Short Break');
+                }
+            } else {
+                setSessionType('Work');
+            }
+        } else if (mode === 'Timeboxing') {
+            trackEvent('work_session_completed');
+        }
+    };
+    
     useEffect(() => {
         if (isActive) {
             intervalRef.current = window.setInterval(() => {
@@ -66,29 +87,17 @@ const Timer: React.FC = () => {
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, [isActive, mode, sessionType]);
+    }, [isActive, mode, sessionType, pomodoroCount, trackEvent]);
 
-    const handleTimerEnd = () => {
-        setIsActive(false);
-        if (mode === 'Pomodoro') {
-            if (sessionType === 'Work') {
-                const newPomodoroCount = pomodoroCount + 1;
-                setPomodoroCount(newPomodoroCount);
-                if (newPomodoroCount % 4 === 0) {
-                    setSessionType('Long Break');
-                } else {
-                    setSessionType('Short Break');
-                }
-            } else {
-                setSessionType('Work');
-            }
-        }
-    };
+
     
     const toggleTimer = () => setIsActive(!isActive);
 
     const resetTimer = () => {
         setIsActive(false);
+        if (mode === 'Flow' && timeLeft > 0) {
+            trackEvent('work_session_completed');
+        }
         if (mode === 'Pomodoro') {
             setSessionType('Work');
             setPomodoroCount(0);
@@ -97,7 +106,7 @@ const Timer: React.FC = () => {
     };
 
     const switchMode = (newMode: TimerMode) => {
-        setIsActive(false);
+        resetTimer();
         setMode(newMode);
         if (newMode === 'Pomodoro') {
             setSessionType('Work');

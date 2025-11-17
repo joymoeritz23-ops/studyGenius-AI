@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningModule, DocumentContext } from '../types';
 import { generateResponse, generateLearningModule } from '../services/geminiService';
 import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon } from './icons';
+import { useGamification } from '../hooks/useGamification';
 
 interface GeniusCoachProps {
   activeTopic: string | null;
@@ -15,6 +16,7 @@ interface GeniusCoachProps {
 type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'asking_question' | 'evaluating' | 'summary' | 'finished';
 
 const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
+  const { trackEvent } = useGamification();
   const [messages, setMessages] = useState<ChatMessage[]>([
     { sender: 'genius', text: "Schön, dass du da bist, Alex! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!" }
   ]);
@@ -95,6 +97,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, ac
       } else if (sessionState === 'summary') {
         addMessage('genius', `### Zusammenfassung\n\n${learningModule.summary}`);
         addMessage('genius', 'Super gemacht! Lerneinheit abgeschlossen. Du kannst jetzt ein neues Thema aus deinem Plan auswählen oder mir eine andere Frage stellen.');
+        trackEvent('guided_session_completed');
         setSessionState('finished');
       } else if (sessionState === 'finished') {
         // Reset state
@@ -108,7 +111,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, ac
     const timeoutId = setTimeout(advanceSession, 500);
     return () => clearTimeout(timeoutId);
   
-  }, [sessionState, learningModule, currentChapterIndex]);
+  }, [sessionState, learningModule, currentChapterIndex, trackEvent, onSessionEnd]);
 
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;

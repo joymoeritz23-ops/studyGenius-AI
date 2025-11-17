@@ -6,6 +6,8 @@ import GradeTracker from './GradeTracker';
 import SmartFlashcards from './SmartFlashcards';
 import DocumentLibrary from './DocumentLibrary';
 import Stats from './Stats';
+import PersonaTester from './PersonaTester';
+import Gamification from './Gamification'; // Import the new component
 import type { DocumentContext } from '../types';
 
 const Dashboard: React.FC = () => {
@@ -38,6 +40,8 @@ const Dashboard: React.FC = () => {
 
       {/* Sidebar Content */}
       <div className="flex flex-col gap-6">
+        <Gamification /> {/* Add the new component here */}
+        <PersonaTester />
         <Stats />
         <DocumentLibrary 
           onSetDocumentContext={handleSetDocumentContext}

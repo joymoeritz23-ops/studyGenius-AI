@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import type { Flashcard } from '../types';
 import { generateFlashcards } from '../services/geminiService';
 import { SparklesIcon, ChevronLeftIcon, ChevronRightIcon, SwitchHorizontalIcon } from './icons';
+import { useGamification } from '../hooks/useGamification';
 
 const SmartFlashcards: React.FC = () => {
+    const { trackEvent } = useGamification();
     const [topic, setTopic] = useState('');
     const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -26,6 +28,7 @@ const SmartFlashcards: React.FC = () => {
             const result = await generateFlashcards(topic);
             if (result.cards && result.cards.length > 0) {
                 setFlashcards(result.cards);
+                trackEvent('flashcards_generated');
             } else {
                 setError('Die KI konnte keine Karteikarten für dieses Thema erstellen.');
             }

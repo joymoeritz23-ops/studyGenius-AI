@@ -2,12 +2,14 @@ import React, { useState, useMemo } from 'react';
 import type { PlanDay } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
 import { CalendarDaysIcon, SparklesIcon, PlayCircleIcon } from './icons';
+import { useGamification } from '../hooks/useGamification';
 
 interface StudyPlannerProps {
   onStartTopic: (topic: string) => void;
 }
 
 const StudyPlanner: React.FC<StudyPlannerProps> = ({ onStartTopic }) => {
+  const { trackEvent } = useGamification();
   const [goal, setGoal] = useState('');
   const [timeframe, setTimeframe] = useState('');
   const [plan, setPlan] = useState<PlanDay[] | null>(null);
@@ -55,6 +57,9 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ onStartTopic }) => {
     const day = newPlan[dayIndex];
     const activity = day.activities.find(a => a.id === activityId);
     if (activity) {
+      if (!activity.completed) {
+        trackEvent('task_completed');
+      }
       activity.completed = !activity.completed;
       setPlan(newPlan);
     }
@@ -134,14 +139,17 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ onStartTopic }) => {
                         type="checkbox"
                         checked={activity.completed}
                         onChange={() => toggleActivity(dayIndex, activity.id)}
+                        id={`activity-${activity.id}`}
                         className="w-5 h-5 rounded bg-brand-primary border-brand-secondary text-brand-accent focus:ring-brand-accent cursor-pointer flex-shrink-0"
                       />
-                      <button onClick={() => onStartTopic(activity.text)} className="flex-1 text-left flex items-center justify-between p-2 rounded-md hover:bg-brand-primary transition-colors">
+                      <label htmlFor={`activity-${activity.id}`} className="flex-1 text-left flex items-center justify-between p-2 rounded-md hover:bg-brand-primary transition-colors cursor-pointer">
                         <span className={`text-sm ${activity.completed ? 'line-through text-brand-text-secondary' : 'text-brand-text'}`}>
                           {activity.text}
                         </span>
-                        <PlayCircleIcon className="w-6 h-6 text-brand-secondary opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </button>
+                        <button onClick={() => onStartTopic(activity.text)} className="opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100" aria-label={`Lerneinheit starten für ${activity.text}`}>
+                          <PlayCircleIcon className="w-6 h-6 text-brand-secondary" />
+                        </button>
+                      </label>
                     </li>
                   ))}
                 </ul>

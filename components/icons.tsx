@@ -170,3 +170,23 @@ export const XMarkIcon: React.FC<{ className?: string }> = ({ className }) => (
         <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
     </svg>
 );
+
+export const TrophyIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 18.75h-9a9.75 9.75 0 0 1 0-13.5h9a9.75 9.75 0 0 1 0 13.5ZM10.5 6.375v1.875m3-1.875v1.875m3.375 0-1.5-1.5m-5.25 1.5 1.5-1.5M12 18.375a3.375 3.375 0 0 1-3.375-3.375h6.75A3.375 3.375 0 0 1 12 18.375Z" />
+    </svg>
+);
+
+export const FireIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15.362 5.214A8.252 8.252 0 0 1 12 21 8.25 8.25 0 0 1 6.038 7.047 8.287 8.287 0 0 0 9 9.601a8.983 8.983 0 0 1 3.362-3.797A8.33 8.33 0 0 1 15.362 5.214Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 16.875a7.5 7.5 0 1 0 15 0c0-1.012-.333-1.954-.9-2.825-1.121-1.732-2.1-3.635-2.1-5.525a3 3 0 0 0-6 0c0 1.89-1.025 3.847-2.1 5.525-.567.87-1.125 1.813-.9 2.825Z" />
+    </svg>
+);
+
+export const ArrowTrendingUpIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 18 9-9 4.5 4.5L21.75 6" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 18h-6.75v-6.75" />
+    </svg>
+);

@@ -1,25 +1,41 @@
-
 import React from 'react';
-import { PlayCircleIcon, DocumentAddIcon, CollectionIcon } from './icons';
+import { PlayCircleIcon, DocumentAddIcon, CollectionIcon, WaterDropIcon } from './icons';
+import { useNotifications } from './Notifications';
 
 const QuickActions: React.FC = () => {
+    const { addNotification } = useNotifications();
+
+    const scrollToAndFocus = (sectionId: string, inputId?: string) => {
+        const element = document.getElementById(sectionId);
+        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (inputId) {
+            setTimeout(() => {
+                const inputElement = document.getElementById(inputId);
+                inputElement?.focus();
+            }, 500); // Verzögerung für die Scroll-Animation
+        }
+    };
+
     const actions = [
-        { label: 'Lernsession starten', icon: PlayCircleIcon, action: () => console.log('Start Learning') },
-        { label: 'Neue Notiz', icon: DocumentAddIcon, action: () => console.log('New Note') },
-        { label: 'Karteikarten', icon: CollectionIcon, action: () => console.log('Flashcards') },
+        { label: 'Start Learning', icon: PlayCircleIcon, action: () => scrollToAndFocus('timer-section') },
+        { label: 'New Note', icon: DocumentAddIcon, action: () => scrollToAndFocus('genius-coach-section', 'genius-chat-input') },
+        { label: 'Flashcards', icon: CollectionIcon, action: () => scrollToAndFocus('flashcards-section') },
+        { label: 'Water Break', icon: WaterDropIcon, action: () => {
+            addNotification('Kurze Pause!', 'Zeit für ein Glas Wasser, um hydriert zu bleiben! 💧', 'achievement');
+        }},
     ];
 
     return (
         <div className="bg-brand-surface rounded-xl p-6 shadow-lg">
-            <h3 className="text-lg font-bold mb-4">Quick Actions</h3>
-            <div className="grid grid-cols-3 gap-4">
+            <h3 className="text-lg font-bold mb-4 text-brand-text">QUICK ACTIONS</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 {actions.map((action, index) => (
                     <button 
                         key={index}
                         onClick={action.action}
-                        className="flex flex-col items-center justify-center gap-2 p-3 bg-brand-primary rounded-lg hover:bg-brand-secondary transition-colors text-center"
+                        className="flex flex-col items-center justify-center gap-2 p-3 bg-brand-primary rounded-lg hover:bg-brand-secondary/50 transition-colors text-center aspect-square"
                     >
-                        <action.icon className="w-6 h-6 text-brand-accent" />
+                        <action.icon className="w-8 h-8 text-brand-accent" />
                         <span className="text-xs font-medium text-brand-text-secondary">{action.label}</span>
                     </button>
                 ))}

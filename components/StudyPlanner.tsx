@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import type { PlanDay, UserProfile } from '../types';
 import { generateStudyPlan } from '../services/geminiService';
-import { CalendarDaysIcon, SparklesIcon, PlayCircleIcon } from './icons';
+import { CalendarDaysIcon, SparklesIcon, PlayCircleIcon, CheckCircleIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface StudyPlannerProps {
@@ -84,12 +84,18 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) =>
       progress: total > 0 ? (completed / total) * 100 : 0,
     };
   }, [plan]);
+  
+  const getDayTitle = (dayLabel: string, index: number): string => {
+      if (dayLabel.toLowerCase().includes('tag 1') || (index === 0 && !plan)) return 'Heute';
+      if (dayLabel.toLowerCase().includes('tag 2') || (index === 1 && !plan)) return 'Morgen';
+      return dayLabel;
+  }
 
   return (
     <div className="bg-brand-surface rounded-xl p-6 shadow-lg">
       <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
         <CalendarDaysIcon className="w-6 h-6 text-brand-accent"/>
-        KI-Lernplan-Generator
+        Dein smarter Lernplan
       </h3>
 
       {!plan ? (
@@ -103,7 +109,7 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) =>
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
               placeholder="z.B. Physik-Klausur bestehen"
-              className="w-full bg-brand-primary border border-brand-secondary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
+              className="w-full bg-brand-primary border border-brand-primary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
               disabled={isLoading}
             />
             <input
@@ -112,11 +118,11 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) =>
               onChange={(e) => setTimeframe(e.target.value)}
               onKeyPress={handleKeyPress}
               placeholder="z.B. in 2 Wochen"
-              className="w-full bg-brand-primary border border-brand-secondary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
+              className="w-full bg-brand-primary border border-brand-primary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
               disabled={isLoading}
             />
           </div>
-          <button onClick={handleGenerate} disabled={isLoading || !goal.trim() || !timeframe.trim()} className="mt-4 w-full bg-brand-accent text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-400 transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed flex items-center justify-center gap-2">
+          <button onClick={handleGenerate} disabled={isLoading || !goal.trim() || !timeframe.trim()} className="mt-4 w-full bg-brand-accent text-brand-bg font-bold py-2 px-3 rounded-lg hover:bg-brand-accent-hover transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed flex items-center justify-center gap-2">
             <SparklesIcon className="w-5 h-5" />
             {isLoading ? 'Generiere...' : 'Plan erstellen'}
           </button>
@@ -132,32 +138,26 @@ const StudyPlanner: React.FC<StudyPlannerProps> = ({ profile, onStartTopic }) =>
           <div className="space-y-4 max-h-64 overflow-y-auto pr-2">
             {plan.map((day, dayIndex) => (
               <div key={day.day}>
-                <h4 className="font-bold text-md text-brand-text mb-2">{day.day}</h4>
+                <h4 className="font-bold text-md text-brand-text mb-2">{getDayTitle(day.day, dayIndex)}</h4>
                 <ul className="space-y-2">
                   {day.activities.map((activity) => (
-                    <li key={activity.id} className="flex items-center gap-3 group">
-                      <input
-                        type="checkbox"
-                        checked={activity.completed}
-                        onChange={() => toggleActivity(dayIndex, activity.id)}
-                        id={`activity-${activity.id}`}
-                        className="w-5 h-5 rounded bg-brand-primary border-brand-secondary text-brand-accent focus:ring-brand-accent cursor-pointer flex-shrink-0"
-                      />
-                      <label htmlFor={`activity-${activity.id}`} className="flex-1 text-left flex items-center justify-between p-2 rounded-md hover:bg-brand-primary transition-colors cursor-pointer">
-                        <span className={`text-sm ${activity.completed ? 'line-through text-brand-text-secondary' : 'text-brand-text'}`}>
-                          {activity.text}
-                        </span>
-                        <button onClick={() => onStartTopic(activity.text)} className="opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100" aria-label={`Lerneinheit starten für ${activity.text}`}>
-                          <PlayCircleIcon className="w-6 h-6 text-brand-secondary" />
-                        </button>
-                      </label>
+                    <li key={activity.id} className="flex items-center gap-3 group bg-brand-primary p-3 rounded-lg">
+                      <span className="flex-1 text-sm text-brand-text">
+                        {activity.text}
+                      </span>
+                      <button onClick={() => toggleActivity(dayIndex, activity.id)} className="p-1" aria-label={`Status für ${activity.text} umschalten`}>
+                          {activity.completed 
+                           ? <CheckCircleIcon className="w-6 h-6 text-brand-accent" />
+                           : <div className="w-6 h-6 rounded-full border-2 border-brand-secondary group-hover:border-brand-accent transition-colors" />
+                          }
+                      </button>
                     </li>
                   ))}
                 </ul>
               </div>
             ))}
           </div>
-          <button onClick={resetPlan} className="mt-4 w-full bg-brand-primary text-white font-bold py-2 px-3 rounded-lg hover:bg-brand-secondary transition-colors text-sm">
+          <button onClick={resetPlan} className="mt-4 w-full bg-brand-primary text-white font-bold py-2 px-3 rounded-lg hover:bg-brand-secondary/50 transition-colors text-sm">
             Neuen Plan erstellen
           </button>
         </div>

@@ -202,3 +202,28 @@ export const PhotoIcon: React.FC<{ className?: string }> = ({ className }) => (
         <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
     </svg>
 );
+
+export const GeniusLogoIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg className={className} viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#1F293B"/>
+        <path d="M12 15H28V25C28 26.6569 26.6569 28 25 28H15C13.3431 28 12 26.6569 12 25V15Z" fill="#334155"/>
+        <rect x="15" y="19" width="10" height="2" rx="1" fill="#94A3B8"/>
+        <circle cx="16" cy="20" r="2" fill="#A3E635"/>
+        <circle cx="24" cy="20" r="2" fill="#A3E635"/>
+        <path d="M20 10L20 12" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round"/>
+        <circle cx="20" cy="8" r="2" fill="#A3E635"/>
+    </svg>
+);
+
+export const WaterDropIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15.362 5.214A8.252 8.252 0 0 1 12 21 8.25 8.25 0 0 1 6.038 7.047 8.287 8.287 0 0 0 9 9.601a8.983 8.983 0 0 1 3.362-3.797A8.33 8.33 0 0 1 15.362 5.214Z" />
+    </svg>
+);
+
+export const LightBulbIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.354a15.055 15.055 0 0 1-4.5 0m4.5 0v.75A2.25 2.25 0 0 1 13.5 21h-3a2.25 2.25 0 0 1-2.25-2.25v-.75m7.5-9.375c-1.026 0-1.945.34-2.674.909a6.024 6.024 0 0 1-.674.909m-4.5 0a6.024 6.024 0 0 0-.674-.909c-.729-.569-1.648-.909-2.674-.909m11.25 0a9.04 9.04 0 0 0-9 0" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 0 0 1.5-.189m-1.5.189a6.01 6.01 0 0 1-1.5-.189m3.75 7.478a12.06 12.06 0 0 1-4.5 0m3.75 2.354a15.055 15.055 0 0 1-4.5 0m4.5 0v.75A2.25 2.25 0 0 1 13.5 21h-3a2.25 2.25 0 0 1-2.25-2.25v-.75m7.5-9.375c-1.026 0-1.945.34-2.674.909a6.024 6.024 0 0 1-.674.909m-4.5 0a6.024 6.024 0 0 0-.674-.909c-.729-.569-1.648-.909-2.674-.909m11.25 0a9.04 9.04 0 0 0-9 0" />
+    </svg>
+);

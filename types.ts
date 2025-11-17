@@ -43,6 +43,18 @@ export interface Flashcard {
   answer: string;
 }
 
+export interface FlashcardWithId extends Flashcard {
+  id: number;
+}
+
+export interface FlashcardDeck {
+  id: number;
+  created_at: string;
+  deck_name: string;
+  flashcards: FlashcardWithId[];
+}
+
+
 export interface Document {
   id: number;
   created_at: string;
@@ -125,4 +137,12 @@ export interface UserProfile {
   bedtime: string;
   wake_up_time: string;
   country: string;
+}
+
+// --- New types for Inspiration Hub ---
+export interface InspirationPrompt {
+    subject: string;
+    prompt: string;
+    ageRange: string;
+    skills: string[];
 }

@@ -10,15 +10,19 @@ import PersonaTester from './PersonaTester';
 import Gamification from './Gamification';
 import HealthAdvisor from './HealthAdvisor';
 import ProfileSetup from './ProfileSetup';
+import QuickActions from './QuickActions';
+import InspirationHub from './InspirationHub';
 import { getProfile } from '../services/profileService';
 import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
 import { generateHealthTip } from '../services/geminiService';
+import { useGamification } from '../hooks/useGamification';
 
 
 const Dashboard: React.FC = () => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const { gamificationState } = useGamification();
   
   const [activeLearningTopic, setActiveLearningTopic] = useState<string | null>(null);
   const [activeDocument, setActiveDocument] = useState<DocumentContext | null>(null);
@@ -111,7 +115,7 @@ const Dashboard: React.FC = () => {
             <p className="mb-6">{profileError}</p>
             <button
                 onClick={() => window.location.reload()}
-                className="bg-brand-accent text-white font-bold py-2 px-6 rounded-lg hover:bg-teal-400 transition-colors"
+                className="bg-brand-accent text-white font-bold py-2 px-6 rounded-lg hover:bg-brand-accent-hover transition-colors"
             >
                 Seite neu laden
             </button>
@@ -127,7 +131,7 @@ const Dashboard: React.FC = () => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Main Content: AI Coach */}
-      <div className="lg:col-span-2">
+      <div className="lg:col-span-2" id="genius-coach-section">
         <GeniusCoach 
           profile={profile}
           activeTopic={activeLearningTopic} 
@@ -139,6 +143,8 @@ const Dashboard: React.FC = () => {
 
       {/* Sidebar Content */}
       <div className="flex flex-col gap-6">
+        <Stats profile={profile} gamificationState={gamificationState} />
+        <QuickActions />
         <Gamification />
         <HealthAdvisor
           profile={profile}
@@ -146,16 +152,20 @@ const Dashboard: React.FC = () => {
           isLoading={isTipLoading}
           onNewTipRequest={() => fetchHealthTip('GENERAL_WELLBEING')}
         />
-        <PersonaTester profile={profile}/>
-        <Stats profile={profile}/>
+        <InspirationHub />
+        <StudyPlanner profile={profile} onStartTopic={handleStartLearning} />
+        <div id="timer-section">
+          <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
+        </div>
+        <div id="flashcards-section">
+          <SmartFlashcards profile={profile}/>
+        </div>
         <DocumentLibrary 
           onSetDocumentContext={handleSetDocumentContext}
           activeDocumentName={activeDocument?.name || null}
         />
-        <SmartFlashcards profile={profile}/>
-        <StudyPlanner profile={profile} onStartTopic={handleStartLearning} />
         <GradeTracker />
-        <Timer onWorkSessionComplete={handleWorkSessionCompleted} />
+        <PersonaTester profile={profile}/>
       </div>
     </div>
   );

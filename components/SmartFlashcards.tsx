@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import type { Flashcard, UserProfile } from '../types';
+import React, { useState, useEffect } from 'react';
+import type { Flashcard, FlashcardWithId, FlashcardDeck, UserProfile } from '../types';
 import { generateFlashcards } from '../services/geminiService';
-import { SparklesIcon, ChevronLeftIcon, ChevronRightIcon, SwitchHorizontalIcon } from './icons';
+import { getFlashcardDecks, saveFlashcards } from '../services/flashcardService';
+import { SparklesIcon, ChevronLeftIcon, ChevronRightIcon, SwitchHorizontalIcon, BookOpenIcon, CollectionIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
+import { useNotifications } from './Notifications';
 
 interface SmartFlashcardsProps {
     profile: UserProfile;
@@ -10,29 +12,51 @@ interface SmartFlashcardsProps {
 
 const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
     const { trackEvent } = useGamification();
+    const { addNotification } = useNotifications();
     const [topic, setTopic] = useState('');
-    const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    // Deck management
+    const [decks, setDecks] = useState<FlashcardDeck[]>([]);
+    const [isFetchingDecks, setIsFetchingDecks] = useState(true);
+
     // Learning session state
-    const [inSession, setInSession] = useState(false);
+    const [activeDeck, setActiveDeck] = useState<FlashcardDeck | null>(null);
+    const [currentCards, setCurrentCards] = useState<FlashcardWithId[]>([]);
     const [currentCardIndex, setCurrentCardIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
     const [animationKey, setAnimationKey] = useState(0);
+
+    const fetchDecks = async () => {
+        setIsFetchingDecks(true);
+        try {
+            const fetchedDecks = await getFlashcardDecks();
+            setDecks(fetchedDecks);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Fehler beim Laden der Decks.');
+        } finally {
+            setIsFetchingDecks(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchDecks();
+    }, []);
 
     const handleGenerate = async () => {
         if (!topic.trim() || isLoading) return;
         setIsLoading(true);
         setError(null);
-        setFlashcards([]);
-        setInSession(false);
 
         try {
             const result = await generateFlashcards(topic, profile);
             if (result.cards && result.cards.length > 0) {
-                setFlashcards(result.cards);
+                await saveFlashcards(`Manuell: ${topic}`, result.cards);
+                addNotification('Erfolg!', `Neues Deck "${topic}" wurde gespeichert.`);
                 trackEvent('flashcards_generated');
+                setTopic('');
+                await fetchDecks(); // Refresh deck list
             } else {
                 setError('Die KI konnte keine Karteikarten für dieses Thema erstellen.');
             }
@@ -49,16 +73,17 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
         }
     };
 
-    const startSession = () => {
-        if (flashcards.length === 0) return;
-        setInSession(true);
+    const startSession = (deck: FlashcardDeck) => {
+        if (!deck.flashcards || deck.flashcards.length === 0) return;
+        setActiveDeck(deck);
+        setCurrentCards(deck.flashcards);
         setCurrentCardIndex(0);
         setIsFlipped(false);
         setAnimationKey(prev => prev + 1);
     };
 
     const nextCard = () => {
-        if (currentCardIndex < flashcards.length - 1) {
+        if (currentCardIndex < currentCards.length - 1) {
             setCurrentCardIndex(prev => prev + 1);
             setIsFlipped(false);
             setAnimationKey(prev => prev + 1);
@@ -67,7 +92,7 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
     
     const prevCard = () => {
         if (currentCardIndex > 0) {
-            setCurrentCardIndex(prev => prev - 1);
+            setCurrentCardIndex(prev => prev + 1);
             setIsFlipped(false);
             setAnimationKey(prev => prev + 1);
         }
@@ -78,88 +103,91 @@ const SmartFlashcards: React.FC<SmartFlashcardsProps> = ({ profile }) => {
         setAnimationKey(prev => prev + 1);
     };
     
-    const restart = () => {
-        setFlashcards([]);
-        setInSession(false);
-        setTopic('');
-        setError(null);
+    const endSession = () => {
+        setActiveDeck(null);
+        setCurrentCards([]);
+        fetchDecks(); // Refresh in case decks were updated elsewhere
     }
 
-    const currentCard = flashcards[currentCardIndex];
+    const currentCard = currentCards[currentCardIndex];
 
-    return (
-        <div className="bg-brand-surface rounded-xl p-6 shadow-lg min-h-[300px] flex flex-col justify-between">
-            <div>
-                <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                    <SparklesIcon className="w-6 h-6 text-brand-accent"/>
-                    Smarte KI-Karteikarten
-                </h3>
-
-                {!inSession && (
-                    <>
-                        <p className="text-sm text-brand-text-secondary mb-4">
-                            Gib ein Thema ein und lass GENIUS Lernkarten für dich erstellen.
-                        </p>
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="text"
-                                value={topic}
-                                onChange={(e) => setTopic(e.target.value)}
-                                onKeyPress={handleKeyPress}
-                                placeholder="z.B. Integralrechnung"
-                                className="flex-1 bg-brand-primary border border-brand-secondary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
-                                disabled={isLoading}
-                            />
-                            <button onClick={handleGenerate} disabled={isLoading || !topic.trim()} className="bg-brand-accent text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-400 transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed">
-                                {isLoading ? '...' : 'Go'}
-                            </button>
-                        </div>
-                        {error && <p className="text-red-400 text-sm mt-2">{error}</p>}
-                    </>
-                )}
-
-                {inSession && currentCard && (
-                    <div className="flex flex-col items-center justify-center">
-                        <div key={animationKey} className="w-full h-32 bg-brand-primary rounded-lg flex items-center justify-center p-4 text-center cursor-pointer mb-4 animate-fade-in" onClick={flipCard}>
-                            <p className="text-brand-text">{isFlipped ? currentCard.answer : currentCard.question}</p>
-                        </div>
-                         <p className="text-sm text-brand-text-secondary mb-2">{currentCardIndex + 1} / {flashcards.length}</p>
-                    </div>
+    const renderDeckSelection = () => (
+        <>
+            <p className="text-sm text-brand-text-secondary mb-4">
+                Wähle ein Deck zum Lernen oder erstelle ein neues.
+            </p>
+            <div className="space-y-2 max-h-40 overflow-y-auto pr-2 mb-4">
+                {isFetchingDecks ? (
+                    <p className="text-sm text-brand-text-secondary">Lade Decks...</p>
+                ) : decks.length > 0 ? (
+                    decks.map(deck => (
+                        <button key={deck.id} onClick={() => startSession(deck)} className="w-full text-left flex items-center gap-3 p-2 rounded-lg bg-brand-primary hover:bg-brand-secondary transition-colors">
+                            <CollectionIcon className="w-5 h-5 text-brand-accent flex-shrink-0" />
+                            <span className="text-sm text-brand-text truncate">{deck.deck_name}</span>
+                            <span className="ml-auto text-xs text-brand-text-secondary">{deck.flashcards?.length || 0}</span>
+                        </button>
+                    ))
+                ) : (
+                    <p className="text-sm text-brand-text-secondary text-center p-2">Noch keine Decks gespeichert.</p>
                 )}
             </div>
+            <div className="flex items-center gap-2 pt-4 border-t border-brand-primary">
+                <input
+                    type="text"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    placeholder="Neues Thema erstellen..."
+                    className="flex-1 bg-brand-primary border border-brand-secondary rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-brand-accent text-brand-text text-sm"
+                    disabled={isLoading}
+                />
+                <button onClick={handleGenerate} disabled={isLoading || !topic.trim()} className="bg-brand-accent text-white font-bold py-2 px-3 rounded-lg hover:bg-teal-400 transition-colors text-sm disabled:bg-brand-secondary disabled:cursor-not-allowed">
+                    {isLoading ? '...' : 'Go'}
+                </button>
+            </div>
+            {error && <p className="text-red-400 text-sm mt-2">{error}</p>}
+        </>
+    );
 
-            <div className="mt-4">
-                {!inSession && flashcards.length > 0 && !isLoading && (
-                     <div className="text-center animate-fade-in">
-                        <p className="text-brand-text-secondary mb-2">Bereit zum Lernen?</p>
-                        <button onClick={startSession} className="bg-brand-accent text-white font-bold py-2 px-6 rounded-lg hover:bg-teal-400 transition-colors w-full">
-                            Lernsession starten
-                        </button>
-                    </div>
-                )}
-                
-                {inSession && (
-                    <>
-                        <div className="flex items-center justify-between mb-4">
-                            <button onClick={prevCard} disabled={currentCardIndex === 0} className="p-2 rounded-full hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed">
-                                <ChevronLeftIcon className="w-6 h-6 text-brand-text"/>
-                            </button>
-                            <button onClick={flipCard} className="flex items-center gap-2 bg-brand-secondary text-white font-bold py-2 px-4 rounded-lg hover:bg-brand-primary transition-colors text-sm">
-                                <SwitchHorizontalIcon className="w-5 h-5"/>
-                                Umdrehen
-                            </button>
-                            <button onClick={nextCard} disabled={currentCardIndex === flashcards.length - 1} className="p-2 rounded-full hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed">
-                                <ChevronRightIcon className="w-6 h-6 text-brand-text"/>
-                            </button>
-                        </div>
+    const renderLearningSession = () => (
+        <div className="flex flex-col h-full">
+            <h4 className="text-md font-bold text-brand-text mb-2 truncate" title={activeDeck?.deck_name}>{activeDeck?.deck_name}</h4>
+            <div 
+                key={animationKey} 
+                className="w-full h-32 bg-brand-primary rounded-lg flex items-center justify-center p-4 text-center cursor-pointer mb-2 animate-fade-in flex-grow" 
+                onClick={flipCard}
+            >
+                <p className="text-brand-text">{isFlipped ? currentCard.answer : currentCard.question}</p>
+            </div>
+            <p className="text-sm text-brand-text-secondary mb-2 text-center">{currentCardIndex + 1} / {currentCards.length}</p>
+            
+            <div className="flex items-center justify-between">
+                <button onClick={prevCard} disabled={currentCardIndex === 0} className="p-2 rounded-full hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed">
+                    <ChevronLeftIcon className="w-6 h-6 text-brand-text"/>
+                </button>
+                <button onClick={flipCard} className="flex items-center gap-2 bg-brand-secondary text-white font-bold py-2 px-4 rounded-lg hover:bg-brand-primary transition-colors text-sm">
+                    <SwitchHorizontalIcon className="w-5 h-5"/>
+                    Umdrehen
+                </button>
+                <button onClick={nextCard} disabled={currentCardIndex === currentCards.length - 1} className="p-2 rounded-full hover:bg-brand-primary disabled:opacity-50 disabled:cursor-not-allowed">
+                    <ChevronRightIcon className="w-6 h-6 text-brand-text"/>
+                </button>
+            </div>
+             <button onClick={endSession} className="mt-4 bg-brand-primary text-white font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary transition-colors w-full text-sm">
+                Zur Deck-Auswahl
+            </button>
+        </div>
+    );
 
-                        {currentCardIndex === flashcards.length - 1 && (
-                            <button onClick={restart} className="bg-brand-primary text-white font-bold py-2 px-6 rounded-lg hover:bg-brand-secondary transition-colors w-full text-sm">
-                                Neue Karten erstellen
-                            </button>
-                        )}
-                    </>
-                )}
+    return (
+        <div className="bg-brand-surface rounded-xl p-6 shadow-lg min-h-[300px] flex flex-col">
+            <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <SparklesIcon className="w-6 h-6 text-brand-accent"/>
+                Smarte KI-Karteikarten
+            </h3>
+
+            <div className="flex-grow flex flex-col">
+                {activeDeck ? renderLearningSession() : renderDeckSelection()}
             </div>
         </div>
     );

@@ -30,6 +30,22 @@ CREATE TABLE IF NOT EXISTS profiles (
   country TEXT NOT NULL
 );
 
+-- Erstellt die Tabelle für Lernkarten-Decks
+CREATE TABLE IF NOT EXISTS flashcard_decks (
+  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  deck_name TEXT NOT NULL
+);
+
+-- Erstellt die Tabelle für einzelne Lernkarten
+CREATE TABLE IF NOT EXISTS flashcards (
+  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  deck_id BIGINT NOT NULL REFERENCES flashcard_decks(id) ON DELETE CASCADE
+);
+
 -- Erstellt den Storage Bucket für die Datei-Uploads.
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('user_profile_documents', 'user_profile_documents', TRUE)
@@ -45,11 +61,37 @@ ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Public Anon R/W for profiles"
 ON profiles FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
+ALTER TABLE flashcard_decks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public Anon R/W for flashcard_decks"
+ON flashcard_decks FOR ALL USING (TRUE) WITH CHECK (TRUE);
+
+ALTER TABLE flashcards ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public Anon R/W for flashcards"
+ON flashcards FOR ALL USING (TRUE) WITH CHECK (TRUE);
+
 CREATE POLICY "Public Anon R/W for storage bucket"
 ON storage.objects FOR ALL
 USING (bucket_id = 'user_profile_documents')
 WITH CHECK (bucket_id = 'user_profile_documents');
 `;
+
+// --- START: Developer Quick Start Configuration ---
+// Tragen Sie hier Ihre Supabase-Entwicklungsdaten ein, um den Schnellstart-Button zu nutzen.
+const DEV_QUICK_START_CONFIG = {
+    SUPABASE_URL: "", // z.B. "https://xxxxxxxxxxxx.supabase.co"
+    SUPABASE_ANON_KEY: "", // Ihr anon key
+    PROFILE_DATA: {
+        name: 'Dev User',
+        grade: 'Entwicklungs-Modus',
+        subjects: 'React, TypeScript, KI-Engineering',
+        goals: 'Die App-Entwicklung beschleunigen',
+        worries: 'Daten immer wieder neu eingeben zu müssen',
+        bedtime: '23:00',
+        wake_up_time: '07:00',
+        country: 'DE',
+    } as UserProfile
+};
+// --- END: Developer Quick Start Configuration ---
 
 const ProfileSetup: React.FC<ProfileSetupProps> = ({ onProfileSaved }) => {
     const initialCredentials = getSupabaseCredentials();
@@ -95,6 +137,24 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onProfileSaved }) => {
             setError(e instanceof Error ? e.message : 'Ein unbekannter Fehler ist aufgetreten.');
             setIsLoading(false);
         }
+    };
+
+    const handleDevSetupClick = () => {
+        const { SUPABASE_URL, SUPABASE_ANON_KEY, PROFILE_DATA } = DEV_QUICK_START_CONFIG;
+        
+        // Pre-fill all fields. If creds are empty in config, fields will be empty.
+        setFormUrl(SUPABASE_URL);
+        setFormKey(SUPABASE_ANON_KEY);
+        setName(PROFILE_DATA.name);
+        setGrade(PROFILE_DATA.grade);
+        setSubjects(PROFILE_DATA.subjects);
+        setGoals(PROFILE_DATA.goals);
+        setWorries(PROFILE_DATA.worries);
+        setBedtime(PROFILE_DATA.bedtime);
+        setWakeUpTime(PROFILE_DATA.wake_up_time);
+        setCountry(PROFILE_DATA.country);
+
+        setError(null); // Clear previous errors
     };
 
     const isFormValid = name && grade && subjects && goals && worries && bedtime && wakeUpTime && formUrl && formKey && country;
@@ -187,9 +247,14 @@ const ProfileSetup: React.FC<ProfileSetupProps> = ({ onProfileSaved }) => {
 
                     {error && <p className="text-red-400 text-sm text-center bg-red-500/10 p-3 rounded-lg">{error}</p>}
 
-                    <button type="submit" disabled={isLoading || !isFormValid} className="w-full mt-4 bg-brand-accent text-white font-bold py-3 px-4 rounded-lg hover:bg-teal-400 transition-colors disabled:bg-brand-secondary disabled:cursor-not-allowed flex items-center justify-center gap-2 text-lg">
-                        {isLoading ? 'Richte ein...' : 'Mein Lern-Abenteuer starten!'}
-                    </button>
+                    <div className="flex flex-col sm:flex-row-reverse gap-3">
+                         <button type="submit" disabled={isLoading || !isFormValid} className="w-full bg-brand-accent text-white font-bold py-3 px-4 rounded-lg hover:bg-teal-400 transition-colors disabled:bg-brand-secondary disabled:cursor-not-allowed flex items-center justify-center gap-2 text-lg">
+                            {isLoading ? 'Richte ein...' : 'Mein Lern-Abenteuer starten!'}
+                        </button>
+                        <button type="button" onClick={handleDevSetupClick} disabled={isLoading} className="w-full sm:w-auto bg-brand-primary text-brand-text-secondary font-bold py-3 px-4 rounded-lg hover:bg-brand-secondary transition-colors disabled:bg-brand-secondary disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm">
+                           ⚡️ Dev Quick Start
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

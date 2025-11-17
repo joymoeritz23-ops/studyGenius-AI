@@ -35,10 +35,13 @@ export const GamificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     });
   }, [addNotification]);
 
-  // FIX: Replaced JSX with React.createElement to resolve parsing errors in a .ts file.
-  return React.createElement(GamificationContext.Provider, {
-    value: { gamificationState, trackEvent, definitions, xpForNextLevel }
-  }, children);
+  // FIX: Rewritten with React.createElement to be compatible with a .ts file extension.
+  // The original JSX syntax caused parsing errors because this file is not a .tsx file.
+  return React.createElement(
+    GamificationContext.Provider,
+    { value: { gamificationState, trackEvent, definitions, xpForNextLevel } },
+    children
+  );
 };
 
 export const useGamification = (): GamificationContextType => {

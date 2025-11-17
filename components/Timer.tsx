@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { PlayIcon, PauseIcon, RefreshIcon, ClockIcon } from './icons';
+// FIX: Add 'useCallback' to the import statement from React.
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { PlayIcon, PauseIcon, FireIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 
 interface TimerProps {
@@ -50,7 +51,7 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
         setTimeLeft(initialTime);
     }, [initialTime]);
     
-    const handleTimerEnd = () => {
+    const handleTimerEnd = useCallback(() => {
         setIsActive(false);
         if (mode === 'Pomodoro') {
             if (sessionType === 'Work') {
@@ -70,7 +71,7 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
             trackEvent('work_session_completed');
             onWorkSessionComplete();
         }
-    };
+    }, [mode, pomodoroCount, sessionType, onWorkSessionComplete, trackEvent]);
     
     useEffect(() => {
         if (isActive) {
@@ -93,15 +94,15 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, [isActive, mode, sessionType, pomodoroCount, trackEvent, onWorkSessionComplete]);
+    }, [isActive, mode, handleTimerEnd]);
 
 
     
     const toggleTimer = () => setIsActive(!isActive);
 
-    const resetTimer = () => {
+    const stopTimer = () => {
         setIsActive(false);
-        if (mode === 'Flow' && timeLeft > 0) {
+        if ((mode === 'Flow' || mode === 'Timeboxing') && timeLeft > 0) {
             trackEvent('work_session_completed');
             onWorkSessionComplete();
         }
@@ -111,9 +112,15 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
         }
         setTimeLeft(initialTime);
     };
+    
+    const skipSession = () => {
+        if (mode === 'Pomodoro') {
+            handleTimerEnd();
+        }
+    }
 
     const switchMode = (newMode: TimerMode) => {
-        resetTimer();
+        stopTimer();
         setMode(newMode);
         if (newMode === 'Pomodoro') {
             setSessionType('Work');
@@ -128,27 +135,14 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
 
     return (
         <div className="bg-brand-surface rounded-xl p-6 shadow-lg">
-            <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <ClockIcon className="w-6 h-6 text-brand-accent"/>
-                Multi-Timer-System
-            </h3>
-            
-            <div className="flex justify-center bg-brand-primary p-1 rounded-lg mb-6">
-                {MODES.map(m => (
-                    <button key={m} onClick={() => switchMode(m)} className={`w-full py-1.5 text-sm font-semibold rounded-md transition-colors ${mode === m ? 'bg-brand-accent text-white' : 'text-brand-text-secondary hover:bg-brand-secondary'}`}>
-                        {m}
-                    </button>
-                ))}
-            </div>
-
             <div className="relative flex flex-col items-center justify-center">
                 <svg className="w-52 h-52 transform -rotate-90" viewBox="0 0 200 200">
-                    <circle cx="100" cy="100" r={radius} strokeWidth="10" className="stroke-current text-brand-primary" fill="transparent" />
+                    <circle cx="100" cy="100" r={radius} strokeWidth="12" className="stroke-current text-brand-primary" fill="transparent" />
                     <circle
                         cx="100"
                         cy="100"
                         r={radius}
-                        strokeWidth="10"
+                        strokeWidth="12"
                         className="stroke-current text-brand-accent"
                         fill="transparent"
                         strokeLinecap="round"
@@ -159,18 +153,23 @@ const Timer: React.FC<TimerProps> = ({ onWorkSessionComplete }) => {
                 </svg>
                 <div className="absolute flex flex-col items-center">
                     <span className="text-5xl font-bold tracking-tighter text-brand-text">{formatTime(timeLeft)}</span>
-                    <span className="text-md text-brand-text-secondary mt-1">{mode === 'Pomodoro' ? sessionType : mode}</span>
+                    <span className="text-md text-brand-text-secondary mt-1 flex items-center gap-1.5">
+                       <FireIcon className="w-4 h-4 text-brand-secondary"/>
+                       {mode === 'Pomodoro' ? sessionType : 'LERNEN'}
+                    </span>
                 </div>
             </div>
             
             <div className="flex justify-center items-center gap-4 mt-6">
-                <button onClick={resetTimer} className="p-2 rounded-full hover:bg-brand-primary transition-colors text-brand-text-secondary" aria-label="Reset Timer">
-                    <RefreshIcon className="w-6 h-6"/>
+                <button onClick={toggleTimer} className="bg-brand-primary text-brand-text font-semibold py-3 px-6 rounded-lg hover:bg-brand-secondary/50 transition-colors">
+                    {isActive ? 'PAUSE' : 'START'}
                 </button>
-                <button onClick={toggleTimer} className="w-16 h-16 bg-brand-accent text-white rounded-full flex items-center justify-center shadow-lg hover:bg-teal-400 transition-transform transform hover:scale-105" aria-label={isActive ? 'Pause Timer' : 'Start Timer'}>
-                    {isActive ? <PauseIcon className="w-8 h-8"/> : <PlayIcon className="w-8 h-8 ml-1"/>}
+                 <button onClick={skipSession} disabled={mode !== 'Pomodoro'} className="bg-brand-primary text-brand-text font-semibold py-3 px-6 rounded-lg hover:bg-brand-secondary/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    SKIP
                 </button>
-                <div className="w-10 h-10"></div>
+                <button onClick={stopTimer} className="bg-brand-primary text-brand-text font-semibold py-3 px-6 rounded-lg hover:bg-brand-secondary/50 transition-colors">
+                    STOP
+                </button>
             </div>
         </div>
     );

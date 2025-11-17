@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS flashcards (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   question TEXT NOT NULL,
   answer TEXT NOT NULL,
-  deck_id BIGINT NOT NULL REFERENCES flashcard_decks(id) ON DELETE CASCADE
+  deck_id BIGINT NOT NULL REFERENCES flashcard_decks(id) ON DELETE CASCADE,
+  feynman_data JSONB -- Spalte für die strukturierten Feynman-Daten
 );
 
 -- Erstellt die Tabelle zum Speichern der Probeklausur-Ergebnisse

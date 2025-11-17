@@ -233,7 +233,8 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
       const { cards } = await generateFlashcardsFromMasterclass(lastMasterclass.content, lastMasterclass.topic, profile);
       if (cards && cards.length > 0) {
         const deckName = `Masterclass: ${lastMasterclass.topic}`;
-        await saveFlashcards(deckName, cards);
+        // FIX: The saveFlashcards function expects a third argument for Feynman data, which is null for standard cards.
+        await saveFlashcards(deckName, cards, null);
         addNotification('Erfolg!', `Ein neues Lernkarten-Deck "${deckName}" wurde erstellt und gespeichert.`);
         trackEvent('flashcards_generated');
       } else {

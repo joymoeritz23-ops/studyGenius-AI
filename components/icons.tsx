@@ -251,3 +251,10 @@ export const DocumentCheckIcon: React.FC<{ className?: string }> = ({ className 
       <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m.152 2.25L8.25 9m0 0H6.75M8.25 9l-1.5-1.5M13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m-1.5 6.75a3.375 3.375 0 0 1-3.375-3.375V6.75m0 13.5a3.375 3.375 0 0 0 3.375 3.375h9.375a3.375 3.375 0 0 0 3.375-3.375V9.75" />
     </svg>
 );
+
+export const BrainCircuitIcon: React.FC<{ className?: string }> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.25 12h.008v.008h-.008V12ZM16 5.25h.008v.008H16V5.25ZM12 2.25h.008v.008H12V2.25ZM8.25 12h.008v.008H8.25V12ZM16 18.75h.008v.008H16v-.008ZM12 21.75h.008v.008H12v-.008Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4.5 4.5 0 0 0 4.5 4.5m-4.5-4.5a4.5 4.5 0 0 0-4.5 4.5m4.5-4.5a4.5 4.5 0 0 1 4.5-4.5m-4.5 4.5a4.5 4.5 0 0 1-4.5-4.5" />
+    </svg>
+);

@@ -43,8 +43,18 @@ export interface Flashcard {
   answer: string;
 }
 
+// --- New type for Feynman Flashcards ---
+export interface FeynmanFlashcard {
+    complexDefinition: string;
+    feynmanSimplification: string;
+    realWorldAnalogy: string;
+    visualMemoryHook: string;
+    testQuestion: string;
+}
+
 export interface FlashcardWithId extends Flashcard {
   id: number;
+  feynman_data?: FeynmanFlashcard | null; // Optional to support both types
 }
 
 export interface FlashcardDeck {

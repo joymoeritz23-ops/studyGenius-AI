@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Part } from "@google/genai";
-import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation } from "../types";
+import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard } from "../types";
 import { createPersonaInstruction } from './persona';
 
 export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
@@ -703,5 +703,84 @@ Führe jetzt die detaillierte Auswertung durch.
     } catch (error) {
         console.error("Error evaluating mock exam:", error);
         throw new Error("Die KI konnte die Klausur nicht auswerten. Bitte versuche es später erneut.");
+    }
+}
+
+// --- Feynman Flashcard Functions ---
+
+export async function generateFeynmanConcepts(topic: string, profile: UserProfile): Promise<string[]> {
+    if (!process.env.API_KEY) throw new Error("API_KEY environment variable not set");
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `Analysiere das komplexe Thema "${topic}" und zerlege es in 5-10 fundamentale Kernkonzepte, die für ein tiefes Verständnis notwendig sind. Gib nur die Namen der Konzepte als JSON-Array von Strings zurück.`;
+    
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        concepts: {
+                            type: Type.ARRAY,
+                            items: { type: Type.STRING }
+                        }
+                    },
+                    required: ["concepts"]
+                }
+            }
+        });
+        const jsonString = response.text.trim();
+        const result = JSON.parse(jsonString) as { concepts: string[] };
+        return result.concepts;
+    } catch (error) {
+        console.error("Error generating Feynman concepts:", error);
+        throw new Error("Die KI konnte keine Kernkonzepte für dieses Thema extrahieren.");
+    }
+}
+
+
+export async function generateFeynmanCard(concept: string, topic: string, profile: UserProfile): Promise<FeynmanFlashcard> {
+    if (!process.env.API_KEY) throw new Error("API_KEY environment variable not set");
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `Erstelle eine "Super-Karteikarte" nach der Feynman-Methode für das Kernkonzept "${concept}" im Kontext des übergeordneten Themas "${topic}". Halte dich exakt an die 5-teilige Struktur und gib das Ergebnis als JSON-Objekt zurück.
+
+1.  **Complex Definition:** Eine kurze, präzise Definition, wie sie in einem Lehrbuch stehen könnte.
+2.  **Feynman Simplification:** Erkläre es so einfach, dass ein Kind es verstehen könnte.
+3.  **Real-world Analogy:** Finde eine griffige Analogie aus dem Alltag.
+4.  **Visual Memory Hook:** Beschreibe ein einprägsames mentales Bild oder eine Szene.
+5.  **Test Question:** Formuliere eine Frage, mit der man das Verständnis des Konzepts überprüfen kann.`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        complexDefinition: { type: Type.STRING },
+                        feynmanSimplification: { type: Type.STRING },
+                        realWorldAnalogy: { type: Type.STRING },
+                        visualMemoryHook: { type: Type.STRING },
+                        testQuestion: { type: Type.STRING }
+                    },
+                    required: ["complexDefinition", "feynmanSimplification", "realWorldAnalogy", "visualMemoryHook", "testQuestion"]
+                }
+            }
+        });
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString) as FeynmanFlashcard;
+    } catch (error) {
+        console.error(`Error generating Feynman card for "${concept}":`, error);
+        throw new Error(`Die KI konnte keine Feynman-Karte für "${concept}" erstellen.`);
     }
 }

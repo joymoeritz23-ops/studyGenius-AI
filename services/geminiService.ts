@@ -8,23 +8,13 @@ export async function generateResponse(prompt: string, context?: string): Promis
 
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
-    let fullPrompt: string;
+    const contextPrompt = context
+        ? `Use the following document as context to answer the user's question. If the question isn't related to the document, answer it normally.\n\n--- DOCUMENT CONTEXT ---\n${context}\n--- END DOCUMENT CONTEXT ---\n\n`
+        : '';
 
-    if (context) {
-        fullPrompt = `You are GENIUS, a helpful and motivating AI learning coach.
-Based on the provided document, answer the user's question in a clear and concise way, using markdown for formatting if appropriate.
-If the document is not relevant to the question, state that you couldn't find the answer in the provided material, but still try to answer the question based on your general knowledge.
-
---- DOCUMENT START ---
-${context}
---- DOCUMENT END ---
+    const fullPrompt = `${contextPrompt}You are GENIUS, a helpful and motivating AI learning coach. Answer the user's question in a helpful and encouraging tone, using markdown for formatting if appropriate.
 
 User Question: ${prompt}`;
-    } else {
-        fullPrompt = `You are GENIUS, a helpful and motivating AI learning coach. Answer the user's question in a helpful and encouraging tone, using markdown for formatting if appropriate.
-
-User Question: ${prompt}`;
-    }
 
     try {
         const response = await ai.models.generateContent({

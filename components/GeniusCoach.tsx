@@ -1,24 +1,25 @@
 import React, { useState, useRef, useEffect } from 'react';
-import type { ChatMessage, LearningModule } from '../types';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { ChatMessage, LearningModule, DocumentContext } from '../types';
 import { generateResponse, generateLearningModule } from '../services/geminiService';
-import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon } from './icons';
+import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon } from './icons';
 
 interface GeniusCoachProps {
   activeTopic: string | null;
   onSessionEnd: () => void;
+  activeDocument: DocumentContext | null;
+  onSetDocumentContext: (doc: DocumentContext | null) => void;
 }
 
 type SessionState = 'idle' | 'generating' | 'intro' | 'chapter_content' | 'asking_question' | 'evaluating' | 'summary' | 'finished';
 
-const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd }) => {
+const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd, activeDocument, onSetDocumentContext }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { sender: 'genius', text: 'Hallo Alex! Ich bin GENIUS, dein persönlicher Lern-Coach. Wie kann ich dir heute helfen, deine Ziele zu erreichen?' }
+    { sender: 'genius', text: 'Hallo Alex! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Lernplan oder stelle mir eine beliebige Frage. Ich bin GENIUS, dein persönlicher Lern-Coach.' }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [documentContent, setDocumentContent] = useState<string | null>(null);
-  const [documentName, setDocumentName] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Guided learning session state
@@ -108,37 +109,6 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ activeTopic, onSessionEnd }) 
     return () => clearTimeout(timeoutId);
   
   }, [sessionState, learningModule, currentChapterIndex]);
-  
-  const handleFileSelect = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        setDocumentContent(text);
-        setDocumentName(file.name);
-        addMessage('genius', `Ich habe das Dokument "${file.name}" geladen. Stelle mir nun Fragen dazu!`);
-      };
-      reader.onerror = () => {
-        addMessage('genius', `Fehler beim Lesen der Datei "${file.name}".`, true);
-      };
-      reader.readAsText(file);
-    }
-     // Reset file input value to allow re-uploading the same file
-     if(fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const clearDocument = () => {
-    setDocumentContent(null);
-    setDocumentName(null);
-    addMessage('genius', 'Dokumenten-Kontext wurde entfernt.');
-  };
 
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
@@ -178,7 +148,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     
     // Default chat behavior
     try {
-      const responseText = await generateResponse(userInput, documentContent ?? undefined);
+      const responseText = await generateResponse(userInput, activeDocument?.content);
       addMessage('genius', responseText);
     } catch (error) {
       addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
@@ -194,7 +164,10 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
   };
 
   const isInputDisabled = isLoading || (sessionState !== 'idle' && sessionState !== 'asking_question');
-  const placeholderText = sessionState === 'asking_question' ? 'Beantworte die Frage...' : 'Stelle eine Frage an GENIUS...';
+  let placeholderText = 'Stelle eine Frage an GENIUS...';
+  if (sessionState === 'asking_question') {
+    placeholderText = 'Beantworte die Frage...';
+  }
 
   return (
     <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px]">
@@ -211,7 +184,11 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
             <div key={index} className={`flex items-end gap-2 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
               {msg.sender === 'genius' && <div className="w-8 h-8 rounded-full bg-brand-accent flex items-center justify-center text-white font-bold text-sm flex-shrink-0">G</div>}
               <div className={`max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-accent text-white rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-primary text-brand-text rounded-bl-none')}`}>
-                 <div className="prose prose-sm prose-invert" dangerouslySetInnerHTML={{ __html: msg.text.replace(/\n/g, '<br />') }} />
+                 <div className="prose prose-sm prose-invert max-w-none">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {msg.text}
+                    </ReactMarkdown>
+                  </div>
               </div>
             </div>
           ))}
@@ -232,22 +209,18 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
       </div>
 
       <div className="p-4 border-t border-brand-primary">
-        {documentName && (
-          <div className="flex items-center justify-between bg-brand-primary text-xs rounded-full py-1 px-3 mb-2 text-brand-text-secondary">
-            <span>Kontext: <strong>{documentName}</strong></span>
-            <button onClick={clearDocument} className="font-bold text-lg leading-none hover:text-white">&times;</button>
+        {activeDocument && (
+          <div className="flex items-center justify-between bg-brand-primary text-sm text-brand-text-secondary rounded-lg px-3 py-2 mb-3 animate-fade-in">
+            <div className="flex items-center gap-2 truncate">
+              <PaperClipIcon className="w-4 h-4 flex-shrink-0" />
+              <span className="truncate" title={activeDocument.name}>Kontext: {activeDocument.name}</span>
+            </div>
+            <button onClick={() => onSetDocumentContext(null)} className="p-1 rounded-full hover:bg-brand-secondary" aria-label="Kontext entfernen">
+              <XMarkIcon className="w-4 h-4" />
+            </button>
           </div>
         )}
         <div className="flex items-center gap-2">
-          <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".txt,.md" style={{ display: 'none' }} />
-          <button
-              onClick={handleFileSelect}
-              disabled={isLoading}
-              className="bg-brand-primary rounded-full p-2 text-brand-text-secondary disabled:opacity-50 hover:bg-brand-secondary transition-colors"
-              aria-label="Dokument anhängen"
-          >
-              <PaperClipIcon className="w-6 h-6" />
-          </button>
           <input
             type="text"
             value={input}

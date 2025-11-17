@@ -40,6 +40,19 @@ export interface Flashcard {
   answer: string;
 }
 
+// FIX: Add missing Document type definition
+export interface Document {
+  id: number;
+  created_at: string;
+  file_name: string;
+  storage_path: string;
+}
+
+export interface DocumentContext {
+  name: string;
+  content: string;
+}
+
 // --- New types for guided learning sessions ---
 
 export interface TestQuestion {

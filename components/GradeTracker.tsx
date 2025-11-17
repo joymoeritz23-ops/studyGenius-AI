@@ -33,7 +33,7 @@ const calculateCategoryAverage = (items: { grade: number }[]) => {
 
 const calculateOverallGrade = (categories: { name: string; weight: number; items: { grade: number }[] }[]) => {
     const totalWeight = categories.reduce((sum, cat) => sum + cat.weight, 0);
-    if (totalWeight === 0) return 0;
+    if (totalWeight === 0) return '0.0';
     
     const weightedSum = categories.reduce((sum, cat) => {
         const categoryAvg = calculateCategoryAverage(cat.items);

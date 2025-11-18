@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningQuest, DocumentContext, UserProfile, FollowUpSuggestion, QuestQuestion } from '../types';
-import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk } from '../services/geminiService';
+import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
 import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
@@ -31,17 +31,10 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // State for post-masterclass actions
   const [lastMasterclass, setLastMasterclass] = useState<{ topic: string, content: string } | null>(null);
   const [isGeneratingCards, setIsGeneratingCards] = useState(false);
-
-  // State for "Deepthink & Cyberboost" interactive feedback
   const [isAwaitingFeedback, setIsAwaitingFeedback] = useState(false);
-  
-  // --- NEW: State for active, guided learning sessions ---
   const [activeLearningSession, setActiveLearningSession] = useState<{ topic: string, history: string } | null>(null);
-
-  // --- NEW: State for active, guided learning quests ---
   const [activeQuest, setActiveQuest] = useState<LearningQuest | null>(null);
   const [questChapterIndex, setQuestChapterIndex] = useState(0);
   const [questQuestionIndex, setQuestQuestionIndex] = useState(0);
@@ -49,6 +42,10 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const [lastReward, setLastReward] = useState<{xp: number, combo: number} | null>(null);
   const rewardTimeoutRef = useRef<number | null>(null);
 
+  // --- NEW: State for verification questions ---
+  const [consecutiveUnderstoodClicks, setConsecutiveUnderstoodClicks] = useState(0);
+  const [isAwaitingVerificationAnswer, setIsAwaitingVerificationAnswer] = useState(false);
+  const [currentVerification, setCurrentVerification] = useState<{ question: string; correctAnswer: string; lastChunk: string; } | null>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -80,6 +77,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       setIsLoading(true);
       setLastMasterclass(null);
       resetFeedbackState();
+      setConsecutiveUnderstoodClicks(0); // Reset counter on any new message
       
       try {
           const responseText = await generateResponse(messageText, profile, activeDocument);
@@ -206,22 +204,62 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     }
   };
 
+  const handleVerificationAnswer = async (userAnswer: string) => {
+    if (!currentVerification) return;
+
+    setIsLoading(true);
+    setIsAwaitingVerificationAnswer(false);
+
+    try {
+      const { isCorrect, feedback } = await evaluateVerificationAnswer(currentVerification.question, currentVerification.correctAnswer, userAnswer, profile);
+      addMessage('genius', feedback);
+
+      if (isCorrect) {
+        // Proceed with the next lesson chunk
+        const nextChunk = await generateNextLessonChunk(activeLearningSession?.history || '', activeLearningSession?.topic || '', profile);
+        const { suggestions } = await generateFollowUpSuggestions(nextChunk, profile);
+        addMessage('genius', nextChunk, false, undefined, suggestions);
+        setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Überprüfung korrekt)\n\n${nextChunk}`}) : null);
+        setIsAwaitingFeedback(true);
+      } else {
+        // Re-explain the last chunk
+        const reExplanation = await generateResponse(`Das habe ich noch nicht verstanden. Kannst du diesen Teil bitte anders erklären: "${currentVerification.lastChunk}"`, profile, null);
+        const { suggestions } = await generateFollowUpSuggestions(reExplanation, profile);
+        addMessage('genius', reExplanation, false, undefined, suggestions);
+        setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Überprüfung FALSCH, neue Erklärung)\n\n${reExplanation}`}) : null);
+        setIsAwaitingFeedback(true);
+      }
+    } catch(e) {
+      addMessage('genius', 'Entschuldigung, bei der Auswertung deiner Antwort ist ein Fehler aufgetreten. Lass uns trotzdem weitermachen.', true);
+      // Failsafe: continue the lesson
+      handleContinueLesson(activeLearningSession?.history || '');
+    } finally {
+      setCurrentVerification(null);
+      setIsLoading(false);
+    }
+  };
+
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
     const userInput = input;
     setInput('');
-    addMessage('user', userInput);
     
     if (isAwaitingQuestAnswer) {
+        addMessage('user', userInput);
         handleQuestAnswer(userInput);
         return;
     }
-    
-    setActiveLearningSession(null);
 
+    if (isAwaitingVerificationAnswer) {
+        addMessage('user', userInput);
+        handleVerificationAnswer(userInput);
+        return;
+    }
+    
     // Command handling
     if (userInput.toLowerCase().startsWith('/lernen')) {
+        addMessage('user', userInput);
         const topic = userInput.replace(/\/lernen/i, '').trim();
         if (topic) {
             startQuest(topic);
@@ -232,6 +270,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     }
 
     if (userInput.toLowerCase().startsWith('/starte_klausur')) {
+        addMessage('user', userInput);
         const topic = userInput.replace(/\/starte_klausur/i, '').trim();
         if (topic) {
             addMessage('genius', `Verstanden! Ich bereite eine Probeklausur zum Thema **"${topic}"** für dich vor. Moment...`);
@@ -256,6 +295,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     setLastMasterclass(null);
     resetFeedbackState();
     setActiveLearningSession(null);
+    setConsecutiveUnderstoodClicks(0);
 
     try {
       const responseText = await generateMasterclass(userInput, profile, activeDocument);
@@ -270,6 +310,22 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     }
   };
   
+  const handleContinueLesson = async (currentHistory: string) => {
+      setIsLoading(true);
+      try {
+          const nextChunk = await generateNextLessonChunk(currentHistory, activeLearningSession?.topic || '', profile);
+          const { suggestions } = await generateFollowUpSuggestions(nextChunk, profile);
+          addMessage('genius', nextChunk, false, undefined, suggestions);
+          setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Verstanden)\n\n${nextChunk}`}) : null);
+          setIsAwaitingFeedback(true);
+      } catch (e) {
+          addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Womit möchtest du stattdessen weitermachen?', true);
+          setActiveLearningSession(null);
+      } finally {
+          setIsLoading(false);
+      }
+  };
+
   const handleUnderstood = async () => {
     if (!activeLearningSession) {
       resetFeedbackState();
@@ -278,31 +334,42 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       return;
     }
 
-    addMessage('user', "(Ich habe den Inhalt verstanden)");
+    addMessage('user', "(Verstanden)");
     resetFeedbackState();
-    setIsLoading(true);
-    
-    try {
-        const nextChunk = await generateNextLessonChunk(activeLearningSession.history, activeLearningSession.topic, profile);
-        const { suggestions } = await generateFollowUpSuggestions(nextChunk, profile);
-        addMessage('genius', nextChunk, false, undefined, suggestions);
-        setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Verstanden)\n\n${nextChunk}`}) : null);
-        setIsAwaitingFeedback(true);
-    } catch (e) {
-        addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Womit möchtest du stattdessen weitermachen?', true);
-        setActiveLearningSession(null);
-    } finally {
+    const newClickCount = consecutiveUnderstoodClicks + 1;
+    setConsecutiveUnderstoodClicks(newClickCount);
+
+    if (newClickCount >= 2) {
+      // Time for a spot check
+      setConsecutiveUnderstoodClicks(0);
+      setIsLoading(true);
+      const lastMessage = messages.filter(m => m.sender === 'genius').pop()?.text || '';
+      try {
+        const verification = await generateVerificationQuestion(lastMessage, profile);
+        setCurrentVerification({ ...verification, lastChunk: lastMessage });
+        addMessage('genius', `Sehr gut! Um sicherzugehen, dass alles sitzt, eine kurze Frage dazu:\n\n**${verification.question}**`);
+        setIsAwaitingVerificationAnswer(true);
+      } catch (e) {
+        addMessage('genius', 'Ups, bei der Erstellung der Kontrollfrage ist ein Fehler passiert. Machen wir einfach weiter.', true);
+        handleContinueLesson(activeLearningSession.history);
+      } finally {
         setIsLoading(false);
+      }
+    } else {
+      // Continue without a question
+      handleContinueLesson(activeLearningSession.history);
     }
   };
 
   const handleNotUnderstood = () => {
     resetFeedbackState();
+    setConsecutiveUnderstoodClicks(0);
     sendProgrammaticMessage("Das habe ich noch nicht ganz verstanden. Kannst du es bitte anders erklären oder auf einen bestimmten Punkt genauer eingehen?", true);
   };
 
   const handleSuggestionClick = (prompt: string) => {
     resetFeedbackState();
+    setConsecutiveUnderstoodClicks(0);
     sendProgrammaticMessage(prompt, true);
   };
 
@@ -372,10 +439,12 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   
   const lastGeniusMessageWithSuggestions = [...messages].reverse().find(m => m.sender === 'genius' && m.followUpSuggestions && m.followUpSuggestions.length > 0);
 
-  const isInputDisabled = isLoading || isAwaitingFeedback || isAwaitingQuestAnswer;
+  const isInputDisabled = isLoading || isAwaitingFeedback;
   let placeholderText = 'Frage etwas oder starte eine Lektion mit /lernen [Thema]';
   if (isAwaitingQuestAnswer) {
     placeholderText = 'Beantworte die Frage des Coaches...';
+  } else if (isAwaitingVerificationAnswer) {
+    placeholderText = 'Beantworte die Kontrollfrage...';
   } else if (isAwaitingFeedback) {
     placeholderText = 'Bitte wähle eine der obigen Optionen...';
   }

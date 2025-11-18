@@ -923,6 +923,8 @@ export async function generateNextLessonChunk(lessonHistory: string, topic: stri
 
     const prompt = `# SONDERAUFTRAG: EINE LEKTION SCHRITTWEISE FORTSETZEN
 
+# ANWEISUNG: Dies ist die Fortsetzung einer bestehenden Konversation. Begrüße den Nutzer NICHT erneut. Fahre direkt mit dem nächsten logischen Punkt der Lektion fort.
+
 Deine Aufgabe ist es, eine Lerneinheit für ${profile.name} zum Thema **"${topic}"** fortzusetzen. Du hast bereits einen Teil der Lektion erklärt. Jetzt musst du den **nächsten logischen Abschnitt** generieren.
 
 **WICHTIG:**
@@ -951,5 +953,94 @@ Generiere jetzt den nächsten, logisch folgenden Abschnitt der Lektion. Halte di
     } catch (error) {
         console.error("Error generating next lesson chunk:", error);
         throw new Error("Die KI konnte die Lektion nicht fortsetzen.");
+    }
+}
+
+export async function generateVerificationQuestion(lessonChunk: string, profile: UserProfile): Promise<{ question: string; correctAnswer: string }> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = `Du bist ein Lern-Assistent. Deine Aufgabe ist es, basierend auf einem Text eine präzise Frage zu erstellen, um das Verständnis zu prüfen.`;
+
+    const prompt = `Analysiere den folgenden Textabschnitt, der gerade einem Schüler erklärt wurde. Erstelle EINE kurze, prägnante Frage, die das Kernkonzept dieses Abschnitts überprüft. Gib zusätzlich die korrekte, kurze Antwort an.
+
+**TEXTABSCHNITT:**
+---
+${lessonChunk}
+---
+
+Formatiere deine Ausgabe als JSON-Objekt.`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        question: { type: Type.STRING, description: "Die Überprüfungsfrage." },
+                        correctAnswer: { type: Type.STRING, description: "Die korrekte Antwort auf die Frage." }
+                    },
+                    required: ["question", "correctAnswer"]
+                }
+            }
+        });
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString);
+    } catch (error) {
+        console.error("Error generating verification question:", error);
+        throw new Error("Konnte keine Überprüfungsfrage erstellen.");
+    }
+}
+
+export async function evaluateVerificationAnswer(question: string, correctAnswer: string, userAnswer: string, profile: UserProfile): Promise<{ isCorrect: boolean; feedback: string }> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `
+# AUFGABE: ANTWORT-EVALUIERUNG
+
+Du bist GENIUS, der KI-Lerncoach. Bewerte die Antwort des Nutzers auf deine Überprüfungsfrage. Sei fair und erkenne auch semantisch korrekte Antworten an, die nicht wörtlich mit der Musterlösung übereinstimmen.
+
+- **Frage:** "${question}"
+- **Erwartete Antwort (Referenz):** "${correctAnswer}"
+- **Antwort des Nutzers:** "${userAnswer}"
+
+**ANWEISUNGEN:**
+1.  Vergleiche die Antwort des Nutzers mit der erwarteten Antwort.
+2.  Bestimme, ob die Antwort des Nutzers inhaltlich korrekt ist.
+3.  Gib ein kurzes, konstruktives Feedback auf Deutsch.
+4.  Formatiere deine Ausgabe als JSON-Objekt.
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        isCorrect: { type: Type.BOOLEAN, description: "Ist die Antwort des Nutzers korrekt?" },
+                        feedback: { type: Type.STRING, description: "Kurzes, konstruktives Feedback." }
+                    },
+                    required: ["isCorrect", "feedback"]
+                }
+            }
+        });
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString);
+    } catch (error) {
+        console.error("Error evaluating verification answer:", error);
+        throw new Error("Konnte die Antwort nicht auswerten.");
     }
 }

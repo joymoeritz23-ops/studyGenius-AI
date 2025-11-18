@@ -7,6 +7,7 @@ export interface ChatMessage {
     contextUsed?: {
         documentName: string;
     };
+    followUpSuggestions?: FollowUpSuggestion[];
 }
 
 export interface PlanActivity {

@@ -913,3 +913,43 @@ Generiere jetzt das Lern-Abenteuer für "${topic}".`;
         throw new Error("Die KI konnte für dieses Thema kein Lern-Abenteuer erstellen. Bitte versuche es erneut.");
     }
 }
+
+export async function generateNextLessonChunk(lessonHistory: string, topic: string, profile: UserProfile): Promise<string> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `# SONDERAUFTRAG: EINE LEKTION SCHRITTWEISE FORTSETZEN
+
+Deine Aufgabe ist es, eine Lerneinheit für ${profile.name} zum Thema **"${topic}"** fortzusetzen. Du hast bereits einen Teil der Lektion erklärt. Jetzt musst du den **nächsten logischen Abschnitt** generieren.
+
+**WICHTIG:**
+1.  **Analysiere den bisherigen Verlauf:** Lies genau, was bereits erklärt wurde.
+2.  **Bestimme den nächsten Schritt:** Was ist der nächste logische Punkt, das nächste Konzept oder die nächste Vertiefungsebene?
+3.  **Generiere nur den nächsten Abschnitt:** Schreibe **nicht** die gesamte Lektion neu, sondern nur den nächsten Teil.
+4.  **Halte es kurz:** Der neue Abschnitt sollte nicht zu lang sein, um den Nutzer nicht zu überfordern.
+5.  **Behalte den Kontext:** Stelle sicher, dass der neue Abschnitt nahtlos an den vorherigen anknüpft.
+
+**BISHERIGER LEKTIONSVERLAUF:**
+---
+${lessonHistory}
+---
+
+Generiere jetzt den nächsten, logisch folgenden Abschnitt der Lektion. Halte dich an deine Persönlichkeits- und Formatierungsrichtlinien.`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+            }
+        });
+        return response.text;
+    } catch (error) {
+        console.error("Error generating next lesson chunk:", error);
+        throw new Error("Die KI konnte die Lektion nicht fortsetzen.");
+    }
+}

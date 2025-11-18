@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningQuest, DocumentContext, UserProfile, FollowUpSuggestion, QuestQuestion } from '../types';
-import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions } from '../services/geminiService';
+import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
 import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
@@ -24,7 +24,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const { trackEvent } = useGamification();
   const { addNotification } = useNotifications();
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { sender: 'genius', text: `Schön, dass du da bist, ${profile.name}! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!` }
+    { sender: 'genius', text: `Schön, dass du da bist, ${profile.name}! Lade Lernmaterialien hoch, starte eine Lektion aus deinem Plan oder stelle mir eine beliebige Frage. Gemeinsam machen wir aus Herausforderungen Erfolgsgeschichten!`, followUpSuggestions: [] }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -37,8 +37,9 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
   // State for "Deepthink & Cyberboost" interactive feedback
   const [isAwaitingFeedback, setIsAwaitingFeedback] = useState(false);
-  const [followUpSuggestions, setFollowUpSuggestions] = useState<FollowUpSuggestion[]>([]);
-  const [lastLessonChunkForFeedback, setLastLessonChunkForFeedback] = useState<string | null>(null);
+  
+  // --- NEW: State for active, guided learning sessions ---
+  const [activeLearningSession, setActiveLearningSession] = useState<{ topic: string, history: string } | null>(null);
 
   // --- NEW: State for active, guided learning quests ---
   const [activeQuest, setActiveQuest] = useState<LearningQuest | null>(null);
@@ -55,19 +56,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
   useEffect(scrollToBottom, [messages, lastReward]);
   
-  // Effect for fetching follow-up suggestions
-  useEffect(() => {
-    if (lastLessonChunkForFeedback) {
-      const getSuggestions = async () => {
-        const { suggestions } = await generateFollowUpSuggestions(lastLessonChunkForFeedback, profile);
-        setFollowUpSuggestions(suggestions);
-      };
-      getSuggestions();
-    }
-  }, [lastLessonChunkForFeedback, profile]);
-
-  const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
-    setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
+  const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed'], followUpSuggestions?: FollowUpSuggestion[]) => {
+    setMessages(prev => [...prev, { sender, text, isError, contextUsed, followUpSuggestions }]);
   };
   
   const resetQuestState = () => {
@@ -78,14 +68,12 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       onSessionEnd();
   };
 
-  // --- "Deepthink & Cyberboost" handlers ---
   const resetFeedbackState = () => {
     setIsAwaitingFeedback(false);
-    setFollowUpSuggestions([]);
-    setLastLessonChunkForFeedback(null);
+    setMessages(prev => prev.map(msg => ({ ...msg, followUpSuggestions: [] })));
   };
   
-  const sendProgrammaticMessage = useCallback(async (messageText: string) => {
+  const sendProgrammaticMessage = useCallback(async (messageText: string, isFollowUp = false) => {
       if (!messageText.trim() || isLoading) return;
   
       addMessage('user', messageText);
@@ -95,19 +83,27 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       
       try {
           const responseText = await generateResponse(messageText, profile, activeDocument);
-          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
-          setLastLessonChunkForFeedback(responseText);
+          
+          if (!isFollowUp) {
+            setActiveLearningSession({ topic: messageText, history: `${messageText}\n\n${responseText}` });
+          } else if (activeLearningSession) {
+             setActiveLearningSession(prev => prev ? ({ ...prev, history: `${prev.history}\n\n${messageText}\n\n${responseText}` }) : null);
+          }
+          
+          const { suggestions } = await generateFollowUpSuggestions(responseText, profile);
+          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined, suggestions);
           setIsAwaitingFeedback(true);
       } catch (error) {
           addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
+          setActiveLearningSession(null);
       } finally {
           setIsLoading(false);
       }
-  }, [profile, activeDocument, isLoading]);
+  }, [profile, activeDocument, isLoading, activeLearningSession]);
   
   useEffect(() => {
       if (actionablePrompt) {
-          sendProgrammaticMessage(`Lass uns diese Idee vertiefen: "${actionablePrompt}"`);
+          sendProgrammaticMessage(actionablePrompt);
           onActionablePromptHandled();
       }
   }, [actionablePrompt, onActionablePromptHandled, sendProgrammaticMessage]);
@@ -145,6 +141,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     setMessages([]);
     resetQuestState();
     resetFeedbackState();
+    setActiveLearningSession(null);
     addMessage('genius', `Spannend! Ich entwerfe ein interaktives Lern-Abenteuer zum Thema **"${topic}"** für dich. Das dauert einen kleinen Moment...`);
     
     try {
@@ -220,6 +217,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
         handleQuestAnswer(userInput);
         return;
     }
+    
+    setActiveLearningSession(null);
 
     // Command handling
     if (userInput.toLowerCase().startsWith('/lernen')) {
@@ -256,12 +255,13 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     setIsLoading(true);
     setLastMasterclass(null);
     resetFeedbackState();
+    setActiveLearningSession(null);
 
     try {
       const responseText = await generateMasterclass(userInput, profile, activeDocument);
-      addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
+      const { suggestions } = await generateFollowUpSuggestions(responseText, profile);
+      addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined, suggestions);
       setLastMasterclass({ topic: userInput, content: responseText });
-      setLastLessonChunkForFeedback(responseText); // Prepare for feedback
       setIsAwaitingFeedback(true); // Activate feedback module
     } catch (error) {
       addMessage('genius', 'Entschuldigung, die Masterclass konnte nicht erstellt werden. Bitte versuche es später noch einmal.', true);
@@ -270,20 +270,40 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     }
   };
   
-  const handleUnderstood = () => {
-    resetFeedbackState();
+  const handleUnderstood = async () => {
+    if (!activeLearningSession) {
+      resetFeedbackState();
+      addMessage('user', "(Ich habe den Inhalt verstanden)");
+      addMessage('genius', "Super! Das freut mich zu hören. Womit möchtest du weitermachen?");
+      return;
+    }
+
     addMessage('user', "(Ich habe den Inhalt verstanden)");
-    addMessage('genius', "Super! Das freut mich zu hören. Womit möchtest du weitermachen?");
+    resetFeedbackState();
+    setIsLoading(true);
+    
+    try {
+        const nextChunk = await generateNextLessonChunk(activeLearningSession.history, activeLearningSession.topic, profile);
+        const { suggestions } = await generateFollowUpSuggestions(nextChunk, profile);
+        addMessage('genius', nextChunk, false, undefined, suggestions);
+        setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Verstanden)\n\n${nextChunk}`}) : null);
+        setIsAwaitingFeedback(true);
+    } catch (e) {
+        addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Womit möchtest du stattdessen weitermachen?', true);
+        setActiveLearningSession(null);
+    } finally {
+        setIsLoading(false);
+    }
   };
 
   const handleNotUnderstood = () => {
     resetFeedbackState();
-    sendProgrammaticMessage("Das habe ich noch nicht ganz verstanden. Kannst du es bitte anders erklären oder auf einen bestimmten Punkt genauer eingehen?");
+    sendProgrammaticMessage("Das habe ich noch nicht ganz verstanden. Kannst du es bitte anders erklären oder auf einen bestimmten Punkt genauer eingehen?", true);
   };
 
   const handleSuggestionClick = (prompt: string) => {
     resetFeedbackState();
-    sendProgrammaticMessage(prompt);
+    sendProgrammaticMessage(prompt, true);
   };
 
   const handleGenerateCardsFromMasterclass = async () => {
@@ -349,6 +369,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       handleSendMessage();
     }
   };
+  
+  const lastGeniusMessageWithSuggestions = [...messages].reverse().find(m => m.sender === 'genius' && m.followUpSuggestions && m.followUpSuggestions.length > 0);
 
   const isInputDisabled = isLoading || isAwaitingFeedback || isAwaitingQuestAnswer;
   let placeholderText = 'Frage etwas oder starte eine Lektion mit /lernen [Thema]';
@@ -441,7 +463,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
         </div>
       </div>
 
-       {isAwaitingFeedback && !activeQuest && (
+       {isAwaitingFeedback && lastGeniusMessageWithSuggestions && !activeQuest && (
         <div className="p-4 border-t border-brand-primary animate-fade-in">
           <div className="bg-brand-primary/50 p-3 rounded-lg">
             <h4 className="text-sm font-bold text-center text-brand-text mb-3">🧠 Deepthink & Cyberboost</h4>
@@ -454,9 +476,9 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
               </button>
             </div>
              <div className="border-t border-brand-secondary/50 pt-3">
-              {followUpSuggestions.length > 0 ? (
+              {lastGeniusMessageWithSuggestions.followUpSuggestions && lastGeniusMessageWithSuggestions.followUpSuggestions.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2">
-                  {followUpSuggestions.map((s, i) => {
+                  {lastGeniusMessageWithSuggestions.followUpSuggestions.map((s, i) => {
                     const Icon = suggestionIcons[s.icon] || SparklesIcon;
                     return (
                       <button key={i} onClick={() => handleSuggestionClick(s.prompt)} className="text-left text-sm flex items-start gap-2 p-2 rounded-lg hover:bg-brand-secondary/30 transition-colors">
@@ -516,7 +538,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
            </div>
           <button
             onClick={handleRequestMasterclass}
-            disabled={isInputDisabled || !input.trim() || !!activeQuest}
+            disabled={isInputDisabled || !input.trim() || !!activeQuest || !!activeLearningSession}
             className="p-2.5 rounded-lg text-brand-text-secondary hover:bg-brand-primary transition-colors disabled:opacity-50"
             aria-label="KI-Masterclass anfordern"
             title="KI-Masterclass anfordern"

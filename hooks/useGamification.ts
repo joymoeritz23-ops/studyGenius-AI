@@ -5,7 +5,10 @@ import { useNotifications } from '../components/Notifications';
 
 interface GamificationContextType {
   gamificationState: GamificationState;
-  trackEvent: (event: GamificationEvent) => void;
+  trackEvent: (event: GamificationEvent) => {
+    xpGained: number;
+    comboMultiplier: number;
+  };
   definitions: AchievementDefinition[];
   xpForNextLevel: { currentLevelXp: number, nextLevelXp: number };
 }
@@ -22,7 +25,7 @@ export const GamificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   const { addNotification } = useNotifications();
 
   const trackEvent = useCallback((event: GamificationEvent) => {
-    const { newLevel, newAchievements } = gamificationService.trackEvent(event);
+    const { newLevel, newAchievements, xpGained, comboMultiplier } = gamificationService.trackEvent(event);
     const newState = gamificationService.getState();
     setGamificationState({ ...newState });
     setXpForNextLevel(gamificationService.getXpForNextLevel());
@@ -33,6 +36,7 @@ export const GamificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     newAchievements.forEach(ach => {
       addNotification('Erfolg freigeschaltet!', `Du hast den Erfolg "${ach.name}" erhalten.`, 'achievement');
     });
+    return { xpGained, comboMultiplier };
   }, [addNotification]);
 
   // FIX: Rewritten with React.createElement to be compatible with a .ts file extension.

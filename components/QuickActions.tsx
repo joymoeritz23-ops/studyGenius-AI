@@ -1,12 +1,13 @@
 import React from 'react';
-import { PlayCircleIcon, DocumentAddIcon, CollectionIcon, WaterDropIcon, DocumentCheckIcon } from './icons';
+import { PlayCircleIcon, DocumentAddIcon, CollectionIcon, WaterDropIcon, DocumentCheckIcon, ShieldCheckIcon } from './icons';
 import { useNotifications } from './Notifications';
 
 interface QuickActionsProps {
     onStartTestPrep: (topic: string) => void;
+    onStartAdventure: (topic: string) => void;
 }
 
-const QuickActions: React.FC<QuickActionsProps> = ({ onStartTestPrep }) => {
+const QuickActions: React.FC<QuickActionsProps> = ({ onStartTestPrep, onStartAdventure }) => {
     const { addNotification } = useNotifications();
 
     const scrollToAndFocus = (sectionId: string, inputId?: string) => {
@@ -26,15 +27,19 @@ const QuickActions: React.FC<QuickActionsProps> = ({ onStartTestPrep }) => {
             onStartTestPrep(topic.trim());
         }
     };
+    
+    const handleAdventureClick = () => {
+        const topic = window.prompt("Für welches Thema möchtest du ein Lern-Abenteuer starten?");
+        if (topic && topic.trim()) {
+            onStartAdventure(topic.trim());
+        }
+    };
 
     const actions = [
         { label: 'Start Learning', icon: PlayCircleIcon, action: () => scrollToAndFocus('timer-section') },
-        { label: 'New Note', icon: DocumentAddIcon, action: () => scrollToAndFocus('genius-coach-section', 'genius-chat-input') },
+        { label: 'Abenteuer', icon: ShieldCheckIcon, action: handleAdventureClick },
         { label: 'Flashcards', icon: CollectionIcon, action: () => scrollToAndFocus('flashcards-section') },
         { label: 'Test-Prep', icon: DocumentCheckIcon, action: handleTestPrepClick },
-        { label: 'Water Break', icon: WaterDropIcon, action: () => {
-            addNotification('Kurze Pause!', 'Zeit für ein Glas Wasser, um hydriert zu bleiben! 💧', 'achievement');
-        }},
     ];
 
     return (

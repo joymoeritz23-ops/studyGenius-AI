@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, Part } from "@google/genai";
-import type { LearningModule, HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion } from "../types";
+import type { HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion, LearningQuest } from "../types";
 import { createPersonaInstruction } from './persona';
 
 export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
@@ -180,67 +180,6 @@ Strukturiere den Plan mit täglichen Aktivitäten. Die Ausgabe muss ein JSON-Obj
     } catch (error) {
         console.error("Error generating study plan from Gemini:", error);
         throw new Error("Failed to generate study plan from the AI. Please try again.");
-    }
-}
-
-export async function generateLearningModule(topic: string, profile: UserProfile): Promise<LearningModule> {
-    if (!process.env.API_KEY) {
-        throw new Error("API_KEY environment variable not set");
-    }
-
-    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    const systemInstruction = createPersonaInstruction(profile);
-    
-    const prompt = `Deine aktuelle Aufgabe ist es, ein Lernmodul als JSON-Objekt zu generieren. Schreibe die Einleitung, die Kapitelinhalte und die Zusammenfassung in deinem ermutigenden, klaren und wissenschaftlich fundierten Persönlichkeitsstil.\n\nErstelle ein strukturiertes Lernmodul für einen Studenten zum Thema "${topic}".
-Das Modul sollte eine Einleitung, mehrere Kapitel mit detailliertem Inhalt (im Markdown-Format) und 1-2 Testfragen pro Kapitel zur Überprüfung des Verständnisses enthalten.
-Die Ausgabe muss ein einziges JSON-Objekt sein.`;
-
-    try {
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: prompt,
-            config: {
-                systemInstruction: systemInstruction,
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: Type.OBJECT,
-                    properties: {
-                        topic: { type: Type.STRING },
-                        introduction: { type: Type.STRING },
-                        chapters: {
-                            type: Type.ARRAY,
-                            items: {
-                                type: Type.OBJECT,
-                                properties: {
-                                    title: { type: Type.STRING },
-                                    content: { type: Type.STRING, description: "Detailed content for the chapter in Markdown format." },
-                                    testQuestions: {
-                                        type: Type.ARRAY,
-                                        items: {
-                                            type: Type.OBJECT,
-                                            properties: {
-                                                question: { type: Type.STRING }
-                                            },
-                                            required: ["question"]
-                                        }
-                                    }
-                                },
-                                required: ["title", "content", "testQuestions"]
-                            }
-                        },
-                        summary: { type: Type.STRING }
-                    },
-                    required: ["topic", "introduction", "chapters", "summary"]
-                }
-            }
-        });
-
-        const jsonString = response.text.trim();
-        return JSON.parse(jsonString) as LearningModule;
-
-    } catch (error) {
-        console.error("Error generating learning module from Gemini:", error);
-        throw new Error("Failed to generate learning module from the AI. Please try again.");
     }
 }
 
@@ -896,5 +835,81 @@ ${lessonContent}
         console.error("Error generating follow-up suggestions:", error);
         // Return an empty array on failure to not break the UI
         return { suggestions: [] };
+    }
+}
+
+export async function generateLearningQuestChain(topic: string, profile: UserProfile): Promise<LearningQuest> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `# SONDERAUFTRAG: LERN-ABENTEUER ERSTELLEN
+
+Du bist GENIUS, aber heute agierst du zusätzlich als **Game Designer**. Deine Aufgabe ist es, ein fesselndes, gamifiziertes "Lern-Abenteuer" (eine Quest) für ${profile.name} zum Thema **"${topic}"** zu erstellen. Die Quest muss als einzelnes JSON-Objekt zurückgegeben werden.
+
+**ANFORDERUNGEN AN DIE QUEST:**
+
+1.  **Struktur:** Die Quest muss eine Einleitung, 2-3 Kapitel und eine Zusammenfassung haben.
+2.  **Ansteigender Schwierigkeitsgrad:**
+    *   **Kapitel 1:** Beginne mit 2-3 einfachen Wissensfragen (\`multiple-choice\`), um die Grundlagen zu festigen.
+    *   **Kapitel 2:** Führe 2 mittelschwere Fragen ein, die eine kurze Erklärung erfordern (\`open-ended\`).
+    *   **Kapitel 3 (Optional, aber empfohlen):** Erstelle eine anspruchsvolle "Boss-Frage" (\`open-ended\`), die Transferwissen erfordert.
+3.  **Inhalte:** Schreibe die Einleitungen und Fragen in deinem motivierenden, spielerischen Persönlichkeitsstil.
+4.  **Antworten:** Gib für jede Frage die korrekte Antwort an, damit die App die Eingabe des Nutzers überprüfen kann.
+5.  **JSON-Format:** Halte dich strikt an das vorgegebene JSON-Schema.
+
+Generiere jetzt das Lern-Abenteuer für "${topic}".`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        topic: { type: Type.STRING },
+                        introduction: { type: Type.STRING },
+                        chapters: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    title: { type: Type.STRING },
+                                    intro: { type: Type.STRING },
+                                    questions: {
+                                        type: Type.ARRAY,
+                                        items: {
+                                            type: Type.OBJECT,
+                                            properties: {
+                                                questionText: { type: Type.STRING },
+                                                type: { type: Type.STRING, description: "'multiple-choice' or 'open-ended'." },
+                                                options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                                                correctAnswer: { type: Type.STRING }
+                                            },
+                                            required: ["questionText", "type", "correctAnswer"]
+                                        }
+                                    }
+                                },
+                                required: ["title", "intro", "questions"]
+                            }
+                        },
+                        summary: { type: Type.STRING }
+                    },
+                    required: ["topic", "introduction", "chapters", "summary"]
+                }
+            }
+        });
+
+        const jsonString = response.text.trim();
+        return JSON.parse(jsonString) as LearningQuest;
+
+    } catch (error) {
+        console.error("Error generating learning quest from Gemini:", error);
+        throw new Error("Die KI konnte für dieses Thema kein Lern-Abenteuer erstellen. Bitte versuche es erneut.");
     }
 }

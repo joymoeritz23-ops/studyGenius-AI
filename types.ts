@@ -79,24 +79,28 @@ export interface DocumentContext {
   base64Data?: string; // Base64 encoded data for images
 }
 
-// --- New types for guided learning sessions ---
+// --- New types for Learning Adventure ---
 
-export interface TestQuestion {
-  question: string;
+export interface QuestQuestion {
+    questionText: string;
+    type: 'multiple-choice' | 'open-ended';
+    options?: string[];
+    correctAnswer: string;
 }
 
-export interface Chapter {
-  title: string;
-  content: string; // Markdown formatted content
-  testQuestions: TestQuestion[];
+export interface QuestChapter {
+    title: string;
+    intro: string;
+    questions: QuestQuestion[];
 }
 
-export interface LearningModule {
-  topic: string;
-  introduction: string;
-  chapters: Chapter[];
-  summary: string;
+export interface LearningQuest {
+    topic: string;
+    introduction: string;
+    chapters: QuestChapter[];
+    summary: string;
 }
+
 
 // --- New types for Gamification ---
 
@@ -105,7 +109,13 @@ export type GamificationEvent =
   | 'work_session_completed'
   | 'flashcards_generated'
   | 'guided_session_completed'
-  | 'test_simulation_completed';
+  | 'test_simulation_completed'
+  | 'easy_question_correct'
+  | 'medium_question_correct'
+  | 'boss_question_correct'
+  | 'question_incorrect'
+  | 'quest_completed';
+
 
 export type HealthTrigger = 'TIMER_BREAK' | 'GENERAL_WELLBEING';
 
@@ -135,7 +145,10 @@ export interface GamificationState {
         flashcardsGenerated: number;
         guidedSessionsCompleted: number;
         testSimulationsCompleted: number;
+        questsCompleted: number;
     };
+    comboCounter: number;
+    lastCorrectAnswerTimestamp: number | null;
 }
 
 export interface UserProfile {

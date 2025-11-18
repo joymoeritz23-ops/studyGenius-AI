@@ -13,7 +13,8 @@ import ProfileSetup from './ProfileSetup';
 import QuickActions from './QuickActions';
 import InspirationHub from './InspirationHub';
 import TestPerformanceOptimizer from './TestPerformanceOptimizer';
-import Schedule from './Schedule'; // Import the new Schedule component
+import Schedule from './Schedule';
+import LearningAdventure from './LearningAdventure'; // Import the new Adventure component
 import { getProfile } from '../services/profileService';
 import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
 import { generateHealthTip } from '../services/geminiService';
@@ -43,16 +44,19 @@ const Dashboard: React.FC = () => {
 
   // --- State for Inspiration Hub actions ---
   const [actionablePrompt, setActionablePrompt] = useState<string | null>(null);
+  
+  // --- State for cross-module feedback loops ---
+  const [planRequest, setPlanRequest] = useState<string | null>(null);
+  const [flashcardRequest, setFlashcardRequest] = useState<string | null>(null);
   const [flashcardTopic, setFlashcardTopic] = useState<string | null>(null);
 
   // --- State for Test Performance Optimizer ---
   const [isTestOptimizerActive, setIsTestOptimizerActive] = useState(false);
   const [testOptimizerTopic, setTestOptimizerTopic] = useState<string | null>(null);
 
-
-  // --- State for cross-module feedback loops ---
-  const [planRequest, setPlanRequest] = useState<string | null>(null);
-  const [flashcardRequest, setFlashcardRequest] = useState<string | null>(null);
+  // --- State for Learning Adventure ---
+  const [isAdventureActive, setIsAdventureActive] = useState(false);
+  const [adventureTopic, setAdventureTopic] = useState<string | null>(null);
   
   // --- State for the new interactive schedule ---
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([
@@ -155,6 +159,21 @@ const Dashboard: React.FC = () => {
         setIsTestOptimizerActive(true);
     }
   };
+  
+  const handleStartAdventure = (topic: string) => {
+    if (topic && topic.trim()) {
+        setAdventureTopic(topic.trim());
+        setIsAdventureActive(true);
+    }
+  };
+
+  const handleAdventureFinish = (options?: { createFlashcards?: boolean }) => {
+    if (options?.createFlashcards && adventureTopic) {
+        handleInspirationFlashcardAction(adventureTopic);
+    }
+    setIsAdventureActive(false);
+    setAdventureTopic(null);
+  };
 
   const handleTestPrepFinish = () => {
     setIsTestOptimizerActive(false);
@@ -218,6 +237,13 @@ const Dashboard: React.FC = () => {
           onGenerateFlashcardsFromResults={handleGenerateFlashcardsFromExam}
         />
       )}
+      {isAdventureActive && adventureTopic && profile && (
+        <LearningAdventure
+          topic={adventureTopic}
+          profile={profile}
+          onFinish={handleAdventureFinish}
+        />
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content: AI Coach */}
         <div className="lg:col-span-2" id="genius-coach-section">
@@ -242,7 +268,7 @@ const Dashboard: React.FC = () => {
             onRemoveItem={removeScheduleItem}
             onToggleItem={toggleScheduleItem}
           />
-          <QuickActions onStartTestPrep={handleStartTestPrep} />
+          <QuickActions onStartTestPrep={handleStartTestPrep} onStartAdventure={handleStartAdventure} />
           <Gamification />
           <HealthAdvisor
             profile={profile}

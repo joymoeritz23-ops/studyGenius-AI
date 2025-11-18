@@ -1,13 +1,21 @@
 import type { GamificationState, GamificationEvent, AchievementDefinition } from '../types';
 
-const XP_FOR_LEVEL = [0, 100, 250, 500, 1000, 2000, 3500, 5000]; // XP needed to reach level n
+const XP_FOR_LEVEL = [0, 100, 250, 500, 1000, 2000, 3500, 5000, 7500, 10000]; // XP needed to reach level n
 const XP_PER_EVENT: Record<GamificationEvent, number> = {
     task_completed: 10,
     work_session_completed: 25,
     flashcards_generated: 15,
     guided_session_completed: 50,
     test_simulation_completed: 75,
+    // New adventure events
+    easy_question_correct: 10,
+    medium_question_correct: 15,
+    boss_question_correct: 50,
+    quest_completed: 100,
+    question_incorrect: 0, // No XP for incorrect answers
 };
+
+const COMBO_TIME_WINDOW_MS = 30000; // 30 seconds for a combo
 
 const achievementDefinitions: AchievementDefinition[] = [
     { id: 'first_steps', name: 'Erste Schritte', description: 'Schließe deine erste Aufgabe ab.', condition: state => state.stats.tasksCompleted >= 1, xp: 20 },
@@ -16,6 +24,8 @@ const achievementDefinitions: AchievementDefinition[] = [
     { id: 'quick_learner', name: 'Schnell-Lerner', description: 'Generiere deine ersten Karteikarten.', condition: state => state.stats.flashcardsGenerated >= 1, xp: 30 },
     { id: 'guided_explorer', name: 'Geführter Entdecker', description: 'Schließe deine erste geführte Lerneinheit ab.', condition: state => state.stats.guidedSessionsCompleted >= 1, xp: 75 },
     { id: 'test_ready', name: 'Prüfungs-Bereit', description: 'Schließe deine erste Test-Simulation ab.', condition: state => state.stats.testSimulationsCompleted >= 1, xp: 100 },
+    { id: 'adventurer', name: 'Abenteurer', description: 'Schließe dein erstes Lern-Abenteuer ab.', condition: state => state.stats.questsCompleted >= 1, xp: 150 },
+    { id: 'combo_master', name: 'Combo-Meister', description: 'Erreiche eine 5x Combo in einem Abenteuer.', condition: state => state.comboCounter >= 5, xp: 100 },
     { id: 'on_fire', name: 'On Fire!', description: 'Erreiche einen Lern-Streak von 3 Tagen.', condition: state => state.currentStreak >= 3, xp: 150 },
     { id: 'unstoppable', name: 'Unaufhaltsam', description: 'Erreiche einen Lern-Streak von 7 Tagen.', condition: state => state.currentStreak >= 7, xp: 300 },
     { id: 'level_5', name: 'Level 5!', description: 'Erreiche Level 5.', condition: state => state.level >= 5, xp: 250 },
@@ -44,7 +54,10 @@ export class GamificationService {
                 flashcardsGenerated: 0,
                 guidedSessionsCompleted: 0,
                 testSimulationsCompleted: 0,
+                questsCompleted: 0,
             },
+            comboCounter: 0,
+            lastCorrectAnswerTimestamp: null,
         };
     }
     
@@ -52,7 +65,19 @@ export class GamificationService {
         try {
             const savedState = localStorage.getItem(GamificationService.STORAGE_KEY);
             if (savedState) {
-                const parsed = JSON.parse(savedState);
+                let parsed = JSON.parse(savedState);
+
+                // Merge with initial state to ensure new properties are present
+                const initialState = this.getInitialState();
+                parsed = {
+                    ...initialState,
+                    ...parsed,
+                    stats: {
+                        ...initialState.stats,
+                        ...parsed.stats,
+                    }
+                };
+                
                 // Make sure all achievements are present
                 const currentAchievementIds = new Set(parsed.achievements.map((a: {id: string}) => a.id));
                 const missingAchievements = achievementDefinitions
@@ -60,10 +85,6 @@ export class GamificationService {
                     .map(def => ({ id: def.id, unlocked: false }));
                 if (missingAchievements.length > 0) {
                     parsed.achievements.push(...missingAchievements);
-                }
-                // Ensure new stats are present
-                if (!parsed.stats.testSimulationsCompleted) {
-                    parsed.stats.testSimulationsCompleted = 0;
                 }
                 return parsed;
             }
@@ -82,7 +103,7 @@ export class GamificationService {
     }
     
     public getState(): GamificationState {
-        return this.state;
+        return { ...this.state };
     }
 
     public getDefinitions() {
@@ -126,8 +147,24 @@ export class GamificationService {
 
         return today.getTime() !== lastDate.getTime();
     }
+    
+    private handleCombo(isCorrect: boolean): number {
+        if (isCorrect) {
+            const now = Date.now();
+            if (this.state.lastCorrectAnswerTimestamp && (now - this.state.lastCorrectAnswerTimestamp) < COMBO_TIME_WINDOW_MS) {
+                this.state.comboCounter++;
+            } else {
+                this.state.comboCounter = 1;
+            }
+            this.state.lastCorrectAnswerTimestamp = now;
+        } else {
+            this.state.comboCounter = 0;
+            this.state.lastCorrectAnswerTimestamp = null;
+        }
+        return this.state.comboCounter > 1 ? this.state.comboCounter : 1;
+    }
 
-    public trackEvent(event: GamificationEvent): { newLevel: number | null, newAchievements: AchievementDefinition[] } {
+    public trackEvent(event: GamificationEvent): { newLevel: number | null, newAchievements: AchievementDefinition[], xpGained: number, comboMultiplier: number } {
         // Update stats
         switch (event) {
             case 'task_completed': this.state.stats.tasksCompleted++; break;
@@ -135,10 +172,14 @@ export class GamificationService {
             case 'flashcards_generated': this.state.stats.flashcardsGenerated++; break;
             case 'guided_session_completed': this.state.stats.guidedSessionsCompleted++; break;
             case 'test_simulation_completed': this.state.stats.testSimulationsCompleted++; break;
+            case 'quest_completed': this.state.stats.questsCompleted++; this.state.comboCounter = 0; break;
         }
+        
+        const isCorrectAnswer = event.endsWith('_correct');
+        const comboMultiplier = this.handleCombo(isCorrectAnswer);
 
         // Add XP
-        const xpGained = XP_PER_EVENT[event];
+        const xpGained = XP_PER_EVENT[event] * comboMultiplier;
         this.state.xp += xpGained;
 
         // Check for level up
@@ -146,7 +187,7 @@ export class GamificationService {
         while (this.state.level < XP_FOR_LEVEL.length && this.state.xp >= XP_FOR_LEVEL[this.state.level]) {
             this.state.level++;
         }
-        const newLevel = this.state.level > oldLevel ? this.state.level : null;
+        let newLevel = this.state.level > oldLevel ? this.state.level : null;
 
         // Update streak
         if (this.isNewDay()) {
@@ -181,11 +222,11 @@ export class GamificationService {
             }
              if (this.state.level > levelBeforeAchievement && !newLevel) {
                  // only set newLevel if it wasn't already set from the initial XP gain
-                return { newLevel: this.state.level, newAchievements };
+                 newLevel = this.state.level;
              }
         }
 
         this.saveState();
-        return { newLevel, newAchievements };
+        return { newLevel, newAchievements, xpGained, comboMultiplier };
     }
 }

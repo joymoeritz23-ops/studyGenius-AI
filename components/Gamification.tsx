@@ -6,7 +6,7 @@ const Gamification: React.FC = () => {
     const { gamificationState, definitions, xpForNextLevel } = useGamification();
     const [showAchievements, setShowAchievements] = useState(false);
     
-    const { xp, level, currentStreak, achievements } = gamificationState;
+    const { xp, level, currentStreak, achievements, comboCounter } = gamificationState;
     const { currentLevelXp, nextLevelXp } = xpForNextLevel;
     
     const xpIntoLevel = xp - currentLevelXp;
@@ -33,12 +33,21 @@ const Gamification: React.FC = () => {
                 </div>
             </div>
 
-            {/* Streak */}
-            <div className="flex items-center gap-2 bg-brand-primary p-2 rounded-lg mb-4">
-                <FireIcon className={`w-6 h-6 ${currentStreak > 0 ? 'text-orange-500' : 'text-brand-secondary'}`} />
-                <div>
-                    <p className="font-semibold text-sm text-brand-text">{currentStreak}-Tage Lern-Streak</p>
-                    <p className="text-xs text-brand-text-secondary">Lerne jeden Tag, um die Flamme am Leben zu halten!</p>
+            {/* Streak & Combo */}
+            <div className="grid grid-cols-2 gap-4 mb-4">
+                <div className="flex items-center gap-2 bg-brand-primary p-2 rounded-lg">
+                    <FireIcon className={`w-6 h-6 ${currentStreak > 0 ? 'text-orange-500' : 'text-brand-secondary'}`} />
+                    <div>
+                        <p className="font-semibold text-sm text-brand-text">{currentStreak}-Tage</p>
+                        <p className="text-xs text-brand-text-secondary">Streak</p>
+                    </div>
+                </div>
+                <div className={`flex items-center gap-2 bg-brand-primary p-2 rounded-lg transition-opacity ${comboCounter > 1 ? 'opacity-100' : 'opacity-50'}`}>
+                    <FireIcon className={`w-6 h-6 ${comboCounter > 1 ? 'text-red-500' : 'text-brand-secondary'}`} />
+                    <div>
+                        <p className="font-semibold text-sm text-brand-text">x{comboCounter}</p>
+                        <p className="text-xs text-brand-text-secondary">Combo</p>
+                    </div>
                 </div>
             </div>
             

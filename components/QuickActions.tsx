@@ -1,8 +1,12 @@
 import React from 'react';
-import { PlayCircleIcon, DocumentAddIcon, CollectionIcon, WaterDropIcon } from './icons';
+import { PlayCircleIcon, DocumentAddIcon, CollectionIcon, WaterDropIcon, DocumentCheckIcon } from './icons';
 import { useNotifications } from './Notifications';
 
-const QuickActions: React.FC = () => {
+interface QuickActionsProps {
+    onStartTestPrep: (topic: string) => void;
+}
+
+const QuickActions: React.FC<QuickActionsProps> = ({ onStartTestPrep }) => {
     const { addNotification } = useNotifications();
 
     const scrollToAndFocus = (sectionId: string, inputId?: string) => {
@@ -16,10 +20,18 @@ const QuickActions: React.FC = () => {
         }
     };
 
+    const handleTestPrepClick = () => {
+        const topic = window.prompt("Für welches Thema möchtest du eine Probeklausur starten?");
+        if (topic && topic.trim()) {
+            onStartTestPrep(topic.trim());
+        }
+    };
+
     const actions = [
         { label: 'Start Learning', icon: PlayCircleIcon, action: () => scrollToAndFocus('timer-section') },
         { label: 'New Note', icon: DocumentAddIcon, action: () => scrollToAndFocus('genius-coach-section', 'genius-chat-input') },
         { label: 'Flashcards', icon: CollectionIcon, action: () => scrollToAndFocus('flashcards-section') },
+        { label: 'Test-Prep', icon: DocumentCheckIcon, action: handleTestPrepClick },
         { label: 'Water Break', icon: WaterDropIcon, action: () => {
             addNotification('Kurze Pause!', 'Zeit für ein Glas Wasser, um hydriert zu bleiben! 💧', 'achievement');
         }},

@@ -54,53 +54,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
   useEffect(scrollToBottom, [messages]);
 
-  useEffect(() => {
-    if (activeTopic && sessionState === 'idle') {
-      startLearningSession(activeTopic);
-    }
-  }, [activeTopic, sessionState]);
-  
-  // Effect for fetching follow-up suggestions
-  useEffect(() => {
-    if (lastLessonChunkForFeedback) {
-      const getSuggestions = async () => {
-        const { suggestions } = await generateFollowUpSuggestions(lastLessonChunkForFeedback, profile);
-        setFollowUpSuggestions(suggestions);
-      };
-      getSuggestions();
-    }
-  }, [lastLessonChunkForFeedback, profile]);
-
-  const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
-    setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
-  };
-  
-  const sendProgrammaticMessage = useCallback(async (messageText: string) => {
-      if (!messageText.trim() || isLoading) return;
-  
-      addMessage('user', messageText);
-      setIsLoading(true);
-      setLastMasterclass(null);
-      
-      try {
-          const responseText = await generateResponse(messageText, profile, activeDocument);
-          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
-      } catch (error) {
-          addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
-      } finally {
-          setIsLoading(false);
-      }
-  }, [profile, activeDocument, isLoading]);
-  
-  useEffect(() => {
-      if (actionablePrompt) {
-          sendProgrammaticMessage(`Lass uns diese Idee vertiefen: "${actionablePrompt}"`);
-          onActionablePromptHandled();
-      }
-  }, [actionablePrompt, onActionablePromptHandled, sendProgrammaticMessage]);
-
-
-  const startLearningSession = async (topic: string) => {
+  const startLearningSession = useCallback(async (topic: string) => {
     setSessionState('generating');
     setMessages([]); // Clear chat for new session
     setLastMasterclass(null);
@@ -122,7 +76,64 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     } finally {
       setIsLoading(false);
     }
+  }, [profile, onSessionEnd]);
+
+  useEffect(() => {
+    if (activeTopic && sessionState === 'idle') {
+      startLearningSession(activeTopic);
+    }
+  }, [activeTopic, sessionState, startLearningSession]);
+  
+  // Effect for fetching follow-up suggestions
+  useEffect(() => {
+    if (lastLessonChunkForFeedback) {
+      const getSuggestions = async () => {
+        const { suggestions } = await generateFollowUpSuggestions(lastLessonChunkForFeedback, profile);
+        setFollowUpSuggestions(suggestions);
+      };
+      getSuggestions();
+    }
+  }, [lastLessonChunkForFeedback, profile]);
+
+  const addMessage = (sender: 'user' | 'genius', text: string, isError = false, contextUsed?: ChatMessage['contextUsed']) => {
+    setMessages(prev => [...prev, { sender, text, isError, contextUsed }]);
   };
+
+  // --- "Deepthink & Cyberboost" handlers ---
+  const resetFeedbackState = () => {
+    setIsAwaitingFeedback(false);
+    setFollowUpSuggestions([]);
+    setLastLessonChunkForFeedback(null);
+  };
+  
+  const sendProgrammaticMessage = useCallback(async (messageText: string) => {
+      if (!messageText.trim() || isLoading) return;
+  
+      addMessage('user', messageText);
+      setIsLoading(true);
+      setLastMasterclass(null);
+      resetFeedbackState();
+      
+      try {
+          const responseText = await generateResponse(messageText, profile, activeDocument);
+          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
+          setLastLessonChunkForFeedback(responseText);
+          setIsAwaitingFeedback(true);
+      } catch (error) {
+          addMessage('genius', 'Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es später noch einmal.', true);
+      } finally {
+          setIsLoading(false);
+      }
+  }, [profile, activeDocument, isLoading]);
+  
+  useEffect(() => {
+      if (actionablePrompt) {
+          sendProgrammaticMessage(`Lass uns diese Idee vertiefen: "${actionablePrompt}"`);
+          onActionablePromptHandled();
+      }
+  }, [actionablePrompt, onActionablePromptHandled, sendProgrammaticMessage]);
+
+
   
   // Effect to advance the learning session state
   useEffect(() => {
@@ -140,7 +151,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
         // This will now pause here. The user's feedback ("I understood") will advance the state.
       } else if (sessionState === 'asking_question') {
-        const question = learningModule.chapters[currentChapterIndex].testQuestions[currentQuestionIndex].question;
+        const question = learningModule.chapters[currentChapterIndex].testQuestions[currentQuestionIndex];
         addMessage('genius', `**Wissens-Check:** ${question.question}`);
       } else if (sessionState === 'summary') {
         addMessage('genius', `### Zusammenfassung\n\n${learningModule.summary}`);
@@ -159,7 +170,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     const timeoutId = setTimeout(advanceSession, 500);
     return () => clearTimeout(timeoutId);
   
-  }, [sessionState, learningModule, currentChapterIndex, trackEvent, onSessionEnd]);
+  }, [sessionState, learningModule, currentChapterIndex, currentQuestionIndex, trackEvent, onSessionEnd]);
 
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
@@ -168,8 +179,18 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     setInput('');
     
     // Command handling
-    if (userInput.startsWith('/starte_klausur')) {
-        const topic = userInput.replace('/starte_klausur', '').trim();
+    if (userInput.toLowerCase().startsWith('/lernen')) {
+        const topic = userInput.replace(/\/lernen/i, '').trim();
+        if (topic) {
+            startLearningSession(topic);
+        } else {
+            addMessage('genius', 'Um eine Lektion zu starten, gib bitte ein Thema an, z.B. `/lernen Französische Revolution`.');
+        }
+        return;
+    }
+
+    if (userInput.toLowerCase().startsWith('/starte_klausur')) {
+        const topic = userInput.replace(/\/starte_klausur/i, '').trim();
         if (topic) {
             addMessage('user', userInput);
             addMessage('genius', `Verstanden! Ich bereite eine Probeklausur zum Thema **"${topic}"** für dich vor. Moment...`);
@@ -223,6 +244,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     setInput('');
     setIsLoading(true);
     setLastMasterclass(null);
+    resetFeedbackState();
 
     try {
       const responseText = await generateMasterclass(userInput, profile, activeDocument);
@@ -237,13 +259,6 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
     }
   };
   
-  // --- "Deepthink & Cyberboost" handlers ---
-  const resetFeedbackState = () => {
-    setIsAwaitingFeedback(false);
-    setFollowUpSuggestions([]);
-    setLastLessonChunkForFeedback(null);
-  };
-
   const handleUnderstood = () => {
     resetFeedbackState();
     addMessage('user', "(Ich habe den Inhalt verstanden)");
@@ -339,7 +354,7 @@ Provide concise, helpful feedback and then state if the answer is correct, parti
   };
 
   const isInputDisabled = isLoading || isAwaitingFeedback || (sessionState !== 'idle' && sessionState !== 'asking_question');
-  let placeholderText = 'Schreibe eine Nachricht oder /starte_klausur [Thema]';
+  let placeholderText = 'Frage etwas oder starte eine Lektion mit /lernen [Thema]';
   if (sessionState === 'asking_question') {
     placeholderText = 'Beantworte die Frage...';
   } else if (isAwaitingFeedback) {

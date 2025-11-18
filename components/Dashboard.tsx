@@ -13,10 +13,18 @@ import ProfileSetup from './ProfileSetup';
 import QuickActions from './QuickActions';
 import InspirationHub from './InspirationHub';
 import TestPerformanceOptimizer from './TestPerformanceOptimizer';
+import Schedule from './Schedule'; // Import the new Schedule component
 import { getProfile } from '../services/profileService';
 import type { DocumentContext, HealthTrigger, UserProfile } from '../types';
 import { generateHealthTip } from '../services/geminiService';
 import { useGamification } from '../hooks/useGamification';
+
+interface ScheduleItem {
+  id: string;
+  time: string;
+  description: string;
+  completed: boolean;
+}
 
 
 const Dashboard: React.FC = () => {
@@ -45,6 +53,25 @@ const Dashboard: React.FC = () => {
   // --- State for cross-module feedback loops ---
   const [planRequest, setPlanRequest] = useState<string | null>(null);
   const [flashcardRequest, setFlashcardRequest] = useState<string | null>(null);
+  
+  // --- State for the new interactive schedule ---
+  const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([
+      { id: '1', time: '10:00', description: 'Mathe Klausur', completed: false },
+      { id: '2', time: '14:00', description: 'Bio Hausaufgaben', completed: false },
+  ]);
+
+  const addScheduleItem = (item: Omit<ScheduleItem, 'id' | 'completed'>) => {
+    const newItem: ScheduleItem = { ...item, id: crypto.randomUUID(), completed: false };
+    setScheduleItems(prev => [...prev, newItem].sort((a, b) => a.time.localeCompare(b.time)));
+  };
+
+  const removeScheduleItem = (id: string) => {
+    setScheduleItems(prev => prev.filter(item => item.id !== id));
+  };
+
+  const toggleScheduleItem = (id: string) => {
+    setScheduleItems(prev => prev.map(item => item.id === id ? { ...item, completed: !item.completed } : item));
+  };
 
 
   useEffect(() => {
@@ -123,8 +150,10 @@ const Dashboard: React.FC = () => {
   };
 
   const handleStartTestPrep = (topic: string) => {
-    setTestOptimizerTopic(topic);
-    setIsTestOptimizerActive(true);
+    if (topic && topic.trim()) {
+        setTestOptimizerTopic(topic.trim());
+        setIsTestOptimizerActive(true);
+    }
   };
 
   const handleTestPrepFinish = () => {
@@ -207,7 +236,13 @@ const Dashboard: React.FC = () => {
         {/* Sidebar Content */}
         <div className="flex flex-col gap-6">
           <Stats profile={profile} gamificationState={gamificationState} />
-          <QuickActions />
+          <Schedule 
+            items={scheduleItems}
+            onAddItem={addScheduleItem}
+            onRemoveItem={removeScheduleItem}
+            onToggleItem={toggleScheduleItem}
+          />
+          <QuickActions onStartTestPrep={handleStartTestPrep} />
           <Gamification />
           <HealthAdvisor
             profile={profile}

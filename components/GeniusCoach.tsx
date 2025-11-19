@@ -244,22 +244,23 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
     const userInput = input;
     setInput('');
+    addMessage('user', userInput);
     
     if (isAwaitingQuestAnswer) {
-        addMessage('user', userInput);
         handleQuestAnswer(userInput);
         return;
     }
 
     if (isAwaitingVerificationAnswer) {
-        addMessage('user', userInput);
         handleVerificationAnswer(userInput);
         return;
     }
     
+    setActiveLearningSession(null);
+    setConsecutiveUnderstoodClicks(0);
+
     // Command handling
     if (userInput.toLowerCase().startsWith('/lernen')) {
-        addMessage('user', userInput);
         const topic = userInput.replace(/\/lernen/i, '').trim();
         if (topic) {
             startQuest(topic);
@@ -270,7 +271,6 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     }
 
     if (userInput.toLowerCase().startsWith('/starte_klausur')) {
-        addMessage('user', userInput);
         const topic = userInput.replace(/\/starte_klausur/i, '').trim();
         if (topic) {
             addMessage('genius', `Verstanden! Ich bereite eine Probeklausur zum Thema **"${topic}"** für dich vor. Moment...`);

@@ -1,5 +1,6 @@
+
 import { GoogleGenAI, Type, Part } from "@google/genai";
-import type { HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion, LearningQuest } from "../types";
+import type { HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion, LearningQuest, Mnemonic } from "../types";
 import { createPersonaInstruction } from './persona';
 
 export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
@@ -1042,5 +1043,107 @@ Du bist GENIUS, der KI-Lerncoach. Bewerte die Antwort des Nutzers auf deine Übe
     } catch (error) {
         console.error("Error evaluating verification answer:", error);
         throw new Error("Konnte die Antwort nicht auswerten.");
+    }
+}
+
+export async function generateMnemonics(topic: string, profile: UserProfile, context?: DocumentContext | null): Promise<Mnemonic[]> {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    
+    let systemInstruction = createPersonaInstruction(profile);
+    const parts: Part[] = [];
+
+    let contextInstruction = '';
+    if (context?.base64Data) {
+        parts.push({
+            inlineData: {
+                mimeType: context.mimeType,
+                data: context.base64Data,
+            },
+        });
+         contextInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT)
+
+Analysiere das folgende Dokument ("${context.name}") und extrahiere die schwierigsten Regeln, Formeln oder Konzepte, die sich Schüler oft nur schwer merken können.
+---
+`;
+    } else if (context) {
+         contextInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT)
+
+Analysiere das folgende Dokument ("${context.name}") und extrahiere die schwierigsten Regeln, Formeln oder Konzepte.
+
+**INHALT:**
+\`\`\`
+${context.content}
+\`\`\`
+---
+`;
+    }
+
+    const mnemonicsPrompt = `
+# AUFGABE: ESELSBRÜCKEN-GENERATOR (MNEMONICS)
+
+${contextInstruction}
+
+Erstelle eine Liste von **5 genialen, einprägsamen Eselsbrücken** (Mnemonics) für das Thema "${topic}" (oder basierend auf dem Dokumenteninhalt).
+
+**Anforderungen:**
+1.  **Kreativ:** Nutze Reime, Akronyme, lustige Geschichten oder visuelle Bilder.
+2.  **Relevant:** Konzentriere dich auf die "Stolpersteine" des Themas (z.B. Vorzeichenregeln, Ausnahmen, komplexe Reihenfolgen).
+3.  **Format:** Gib das Ergebnis als JSON-Objekt zurück.
+
+**Beispiel (Chemie):**
+- Term: "Oxidation"
+- Mnemonic: "O.I.L. R.I.G."
+- Explanation: "Oxidation Is Loss (of electrons), Reduction Is Gain."
+- Type: "acronym"
+
+Generiere jetzt die Eselsbrücken.
+`;
+
+    parts.push({ text: mnemonicsPrompt });
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: { parts: parts },
+            config: {
+                systemInstruction: systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        mnemonics: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    term: { type: Type.STRING, description: "Der Begriff oder die Regel." },
+                                    mnemonic: { type: Type.STRING, description: "Die eigentliche Eselsbrücke (Reim, Satz, etc.)." },
+                                    explanation: { type: Type.STRING, description: "Kurze Erklärung, warum das so ist." },
+                                    type: { type: Type.STRING, enum: ['rhyme', 'acronym', 'visual', 'story'] }
+                                },
+                                required: ["term", "mnemonic", "explanation", "type"]
+                            }
+                        }
+                    },
+                    required: ["mnemonics"]
+                }
+            }
+        });
+
+        const jsonString = response.text.trim();
+        const result = JSON.parse(jsonString) as { mnemonics: Mnemonic[] };
+        return result.mnemonics;
+
+    } catch (error) {
+        console.error("Error generating mnemonics from Gemini:", error);
+        throw new Error("Failed to generate mnemonics.");
     }
 }

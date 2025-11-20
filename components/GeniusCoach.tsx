@@ -1,10 +1,11 @@
+
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningQuest, DocumentContext, UserProfile, FollowUpSuggestion, QuestQuestion } from '../types';
-import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer } from '../services/geminiService';
+import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer, generateMnemonics } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
-import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon } from './icons';
+import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon, PuzzleIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 import { useNotifications } from './Notifications';
 
@@ -309,6 +310,38 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       setIsLoading(false);
     }
   };
+
+  const handleRequestMnemonics = async () => {
+      const requestTopic = input.trim() || (activeDocument ? activeDocument.name : null);
+      if (!requestTopic || isLoading) {
+          addMessage('genius', 'Bitte gib ein Thema ein oder lade ein Dokument hoch, um Eselsbrücken zu generieren.');
+          return;
+      }
+
+      addMessage('user', `Gib mir Eselsbrücken für: ${requestTopic}`);
+      setInput('');
+      setIsLoading(true);
+      setLastMasterclass(null);
+      resetFeedbackState();
+      setActiveLearningSession(null);
+
+      try {
+          const mnemonics = await generateMnemonics(requestTopic, profile, activeDocument);
+          let responseText = `### 🧠 Eselsbrücken für "${requestTopic}"\n\nHier sind ein paar Merkhilfen, damit du das nicht vergisst:\n\n`;
+          
+          mnemonics.forEach(m => {
+              responseText += `**${m.term}**\n`;
+              responseText += `> *${m.mnemonic}* 🧩\n`;
+              responseText += `(Erklärung: ${m.explanation})\n\n`;
+          });
+
+          addMessage('genius', responseText, false, activeDocument ? { documentName: activeDocument.name } : undefined);
+      } catch (e) {
+          addMessage('genius', 'Entschuldigung, ich konnte keine Eselsbrücken erstellen.', true);
+      } finally {
+          setIsLoading(false);
+      }
+  };
   
   const handleContinueLesson = async (currentHistory: string) => {
       setIsLoading(true);
@@ -605,6 +638,15 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
                 disabled={isInputDisabled}
               />
            </div>
+           <button
+            onClick={handleRequestMnemonics}
+            disabled={isInputDisabled || (!input.trim() && !activeDocument)}
+            className="p-2.5 rounded-lg text-brand-text-secondary hover:bg-brand-primary transition-colors disabled:opacity-50"
+            aria-label="Eselsbrücken generieren"
+            title="Eselsbrücken generieren"
+          >
+            <PuzzleIcon className="w-5 h-5" />
+          </button>
           <button
             onClick={handleRequestMasterclass}
             disabled={isInputDisabled || !input.trim() || !!activeQuest || !!activeLearningSession}

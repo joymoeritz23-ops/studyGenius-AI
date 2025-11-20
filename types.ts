@@ -1,3 +1,4 @@
+
 import type { ElementType } from 'react';
 
 export interface ChatMessage {
@@ -240,4 +241,12 @@ export interface LevelConfig {
 export interface FollowUpSuggestion {
     prompt: string;
     icon: 'simplify' | 'example' | 'relation' | 'pitfall';
+}
+
+// --- New types for Mnemonics ---
+export interface Mnemonic {
+    term: string;
+    mnemonic: string;
+    explanation: string;
+    type: 'rhyme' | 'acronym' | 'visual' | 'story';
 }

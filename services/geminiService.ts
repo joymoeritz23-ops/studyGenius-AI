@@ -3,7 +3,7 @@ import { GoogleGenAI, Type, Part } from "@google/genai";
 import type { HealthTrigger, DocumentContext, UserProfile, Flashcard, InspirationPrompt, MockExamQuestion, UserAnswer, ExamEvaluation, FeynmanFlashcard, FollowUpSuggestion, LearningQuest, Mnemonic } from "../types";
 import { createPersonaInstruction } from './persona';
 
-export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null): Promise<string> {
+export async function generateResponse(prompt: string, profile: UserProfile, context?: DocumentContext | null, isExpertMode: boolean = false): Promise<string> {
     if (!process.env.API_KEY) {
         throw new Error("API_KEY environment variable not set");
     }
@@ -13,6 +13,23 @@ export async function generateResponse(prompt: string, profile: UserProfile, con
     const model = 'gemini-2.5-flash';
     const parts: Part[] = [];
     let systemInstruction = createPersonaInstruction(profile);
+    
+    if (isExpertMode) {
+        systemInstruction += `
+\n\n
+---
+🚨 **EXPERTEM-MODUS AKTIVIERT** 🚨
+
+Du befindest dich jetzt im EXPERTEN-MODUS.
+Ändere deinen Kommunikationsstil drastisch:
+1.  **Akademische Strenge:** Verwende präzise Fachterminologie. Definiere Begriffe exakt.
+2.  **Tiefe vor Breite:** Gehe tief in die Details, Nuancen und Ausnahmen ein. Vereinfache NICHT, es sei denn, es dient der Klarheit komplexer Zusammenhänge.
+3.  **Struktur:** Antworte hochstrukturiert (These, Begründung, Belege, Schlussfolgerung).
+4.  **Anspruch:** Behandle den Nutzer wie einen fortgeschrittenen Studenten oder Kollegen. Fordere intellektuell heraus.
+---
+`;
+    }
+
     let textPrompt = '';
 
     if (context?.base64Data) {
@@ -25,24 +42,29 @@ export async function generateResponse(prompt: string, profile: UserProfile, con
 
         const contextSystemInstruction = `
 ---
-# 📜 DOKUMENTEN-KONTEXT REGELN (HÖCHSTE PRIORITÄT)
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT - RAG MODE)
 
-Eine Datei namens "${context.name}" wurde mit dieser Anfrage gesendet. Deine Antwort MUSS sich auf den Inhalt dieser Datei beziehen und sie als primäre Informationsquelle behandeln. Wenn du Informationen aus der Datei verwendest, beginne deine Antwort mit: "Laut dem Dokument '${context.name}'...".
+Du hast Zugriff auf eine Datei namens "${context.name}". Dies ist deine **einzige Quelle der Wahrheit** für die folgende Antwort.
+
+**REGELN FÜR DIE DOKUMENTEN-ANALYSE:**
+1.  **Exklusivität:** Nutze NUR Informationen aus diesem Dokument. Wenn die Antwort nicht im Dokument steht, sage: "Das steht nicht im Dokument." Fantasiere nichts dazu.
+2.  **Präzision:** Sei extrem genau bei Daten, Zahlen (z.B. Oxidationszahlen) und Definitionen.
+3.  **Zitat:** Beginne deine Antwort mit: "Basierend auf '${context.name}'...".
 ---
 `;
         systemInstruction = contextSystemInstruction + "\n" + systemInstruction;
-        textPrompt += `Beziehe dich auf das mitgelieferte Dokument ("${context.name}"), um die folgende Frage zu beantworten.\n\n`;
+        textPrompt += `Analysiere das angehängte Dokument ("${context.name}") gründlich, um die folgende Frage zu beantworten.\n\n`;
 
-    } else if (context) { // Fallback for old context without base64 or if base64 fails
+    } else if (context) {
         const contextSystemInstruction = `
 ---
-# 📜 DOKUMENTEN-KONTEXT REGELN (HÖCHSTE PRIORITÄT)
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT - RAG MODE)
 
-Du hast Zugriff auf ein vom Nutzer hochgeladenes Dokument. Deine Hauptaufgabe ist es, die Frage des Nutzers zu beantworten, und dieses Dokument ist deine **primäre und wichtigste Informationsquelle**.
+Du hast Zugriff auf ein Dokument. Dies ist deine **einzige Quelle der Wahrheit**.
 
 1.  **PRÜFEN & PRIORISIEREN:** Prüfe IMMER ZUERST, ob der Inhalt des Dokuments die Frage des Nutzers beantworten kann.
-2.  **ZITIERPFLICHT:** WENN du Informationen aus dem Dokument verwendest, MUSST du deine Antwort **zwingend** mit dem Satz "Laut dem Dokument '${context.name}'..." beginnen. Es gibt keine Ausnahmen von dieser Regel.
-3.  **FALLBACK:** Nur wenn das Dokument absolut keine relevanten Informationen zur Frage enthält, darfst du auf dein allgemeines Wissen zurückgreifen. In diesem Fall erwähne kurz, dass das Dokument hierfür keine spezifischen Informationen enthielt.
+2.  **ZITIERPFLICHT:** WENN du Informationen aus dem Dokument verwendest, MUSST du deine Antwort **zwingend** mit dem Satz "Laut dem Dokument '${context.name}'..." beginnen.
+3.  **KEIN HALLUZINIEREN:** Erfinde keine Fakten, die nicht im Text stehen.
 
 **DOKUMENTENINHALT: "${context.name}"**
 \`\`\`
@@ -518,15 +540,15 @@ ${context.content}
     }
 }
 
-export async function generateMockExam(topic: string, profile: UserProfile): Promise<{ questions: MockExamQuestion[] }> {
+export async function generateMockExam(topic: string, profile: UserProfile, context?: DocumentContext | null): Promise<{ questions: MockExamQuestion[] }> {
     if (!process.env.API_KEY) {
         throw new Error("API_KEY environment variable not set");
     }
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    const systemInstruction = createPersonaInstruction(profile);
-
-// FIX: Correctly escape backticks inside the template literal to prevent parsing errors.
-    const prompt = `
+    
+    const parts: Part[] = [];
+    let systemInstruction = createPersonaInstruction(profile);
+    let prompt = `
 # AUFGABE: PROBEKLAUSUR ERSTELLEN
 
 Deine Aufgabe ist es, eine Probeklausur zum Thema **"${topic}"** für ${profile.name} zu erstellen. Die Klausur soll das Wissen umfassend prüfen. Halte dich exakt an die folgenden Anweisungen:
@@ -541,10 +563,49 @@ Deine Aufgabe ist es, eine Probeklausur zum Thema **"${topic}"** für ${profile.
 Generiere jetzt die 5 Fragen für die Probeklausur zum Thema "${topic}".
 `;
 
+    if (context?.base64Data) {
+        parts.push({
+            inlineData: {
+                mimeType: context.mimeType,
+                data: context.base64Data,
+            },
+        });
+        const contextInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT - QUIZ MODE)
+
+Erstelle die Fragen AUSSCHLIESSLICH basierend auf dem Inhalt des angehängten Dokuments "${context.name}".
+Ignoriere allgemeines Wissen, das nicht im Dokument steht.
+---
+`;
+        systemInstruction = contextInstruction + "\n" + systemInstruction;
+        prompt = `Erstelle eine Probeklausur (5 Fragen) basierend auf dem Dokument "${context.name}".`;
+    } else if (context) {
+         const contextInstruction = `
+---
+# 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT - QUIZ MODE)
+
+Erstelle die Fragen AUSSCHLIESSLICH basierend auf dem Inhalt des folgenden Dokuments.
+Ignoriere allgemeines Wissen, das nicht im Dokument steht.
+
+**DOKUMENTENNAME:** "${context.name}"
+**INHALT:**
+\`\`\`
+${context.content}
+\`\`\`
+---
+`;
+        systemInstruction = contextInstruction + "\n" + systemInstruction;
+        prompt = `Erstelle eine Probeklausur (5 Fragen) basierend auf dem Dokument "${context.name}".`;
+    }
+    
+    parts.push({ text: prompt });
+
+
     try {
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
-            contents: prompt,
+            contents: { parts: parts },
             config: {
                 systemInstruction,
                 responseMimeType: "application/json",
@@ -1068,7 +1129,13 @@ export async function generateMnemonics(topic: string, profile: UserProfile, con
 ---
 # 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT)
 
-Analysiere das folgende Dokument ("${context.name}") und extrahiere die schwierigsten Regeln, Formeln oder Konzepte, die sich Schüler oft nur schwer merken können.
+Analysiere das folgende Dokument ("${context.name}") EXTREM GENAU.
+Du suchst speziell nach:
+1.  **Tabellen** (z.B. Oxidationszahlen, Präfixe).
+2.  **Regeln** (z.B. Nomenklatur, Reihenfolgen).
+3.  **Listen** (z.B. Ausnahmen).
+
+Deine Aufgabe ist es, für genau diese schwierigen Inhalte kreative Merkhilfen zu erstellen.
 ---
 `;
     } else if (context) {
@@ -1076,7 +1143,11 @@ Analysiere das folgende Dokument ("${context.name}") und extrahiere die schwieri
 ---
 # 📜 DOKUMENTEN-KONTEXT (HÖCHSTE PRIORITÄT)
 
-Analysiere das folgende Dokument ("${context.name}") und extrahiere die schwierigsten Regeln, Formeln oder Konzepte.
+Analysiere das folgende Dokument ("${context.name}") EXTREM GENAU.
+Du suchst speziell nach:
+1.  **Tabellen** (z.B. Oxidationszahlen, Präfixe).
+2.  **Regeln** (z.B. Nomenklatur, Reihenfolgen).
+3.  **Listen** (z.B. Ausnahmen).
 
 **INHALT:**
 \`\`\`
@@ -1094,15 +1165,9 @@ ${contextInstruction}
 Erstelle eine Liste von **5 genialen, einprägsamen Eselsbrücken** (Mnemonics) für das Thema "${topic}" (oder basierend auf dem Dokumenteninhalt).
 
 **Anforderungen:**
-1.  **Kreativ:** Nutze Reime, Akronyme, lustige Geschichten oder visuelle Bilder.
-2.  **Relevant:** Konzentriere dich auf die "Stolpersteine" des Themas (z.B. Vorzeichenregeln, Ausnahmen, komplexe Reihenfolgen).
+1.  **Kreativ:** Nutze Reime, lustige Sätze ("Mein Vater Erklärt Mir Jeden Sonntag Unsere Neun Planeten"), visuelle Geschichten oder Akronyme.
+2.  **Spezifisch:** Wenn das Dokument Tabellen enthält (z.B. Chemie Oxidationszahlen: +1, +2, etc.), erstelle einen Merksatz, der die Elemente den Zahlen zuordnet.
 3.  **Format:** Gib das Ergebnis als JSON-Objekt zurück.
-
-**Beispiel (Chemie):**
-- Term: "Oxidation"
-- Mnemonic: "O.I.L. R.I.G."
-- Explanation: "Oxidation Is Loss (of electrons), Reduction Is Gain."
-- Type: "acronym"
 
 Generiere jetzt die Eselsbrücken.
 `;

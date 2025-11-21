@@ -116,7 +116,8 @@ export type GamificationEvent =
   | 'medium_question_correct'
   | 'boss_question_correct'
   | 'question_incorrect'
-  | 'quest_completed';
+  | 'quest_completed'
+  | 'knowledge_saved'; // New event
 
 
 export type HealthTrigger = 'TIMER_BREAK' | 'GENERAL_WELLBEING';
@@ -148,6 +149,7 @@ export interface GamificationState {
         guidedSessionsCompleted: number;
         testSimulationsCompleted: number;
         questsCompleted: number;
+        knowledgeBlocksSaved: number; // New stat
     };
     comboCounter: number;
     lastCorrectAnswerTimestamp: number | null;
@@ -249,4 +251,14 @@ export interface Mnemonic {
     mnemonic: string;
     explanation: string;
     type: 'rhyme' | 'acronym' | 'visual' | 'story';
+}
+
+// --- New types for Knowledge Base ---
+export interface KnowledgeBlock {
+    id: number;
+    created_at: string;
+    topic: string;
+    content: string;
+    source_document?: string;
+    tags?: string[];
 }

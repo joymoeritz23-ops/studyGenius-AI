@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import type { UserProfile } from '../types';
 import { saveProfile } from '../services/profileService';
@@ -57,6 +58,17 @@ CREATE TABLE IF NOT EXISTS mock_exam_results (
   evaluation JSONB -- Speichert die detaillierte Auswertung als JSON
 );
 
+-- NEU: Erstellt die Tabelle für gespeicherte Wissensblöcke
+CREATE TABLE IF NOT EXISTS knowledge_blocks (
+  id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  topic TEXT NOT NULL,
+  content TEXT NOT NULL,
+  source_document TEXT, -- Name des Dokuments, falls vorhanden
+  tags TEXT[] -- Für spätere Filterung
+);
+
+
 -- Erstellt den Storage Bucket für die Datei-Uploads.
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('user_profile_documents', 'user_profile_documents', TRUE)
@@ -88,6 +100,11 @@ ALTER TABLE mock_exam_results ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public Anon R/W for mock_exam_results" ON mock_exam_results;
 CREATE POLICY "Public Anon R/W for mock_exam_results"
 ON mock_exam_results FOR ALL USING (TRUE) WITH CHECK (TRUE);
+
+ALTER TABLE knowledge_blocks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Anon R/W for knowledge_blocks" ON knowledge_blocks;
+CREATE POLICY "Public Anon R/W for knowledge_blocks"
+ON knowledge_blocks FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 DROP POLICY IF EXISTS "Public Anon R/W for storage bucket" ON storage.objects;
 CREATE POLICY "Public Anon R/W for storage bucket"

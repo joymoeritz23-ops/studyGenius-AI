@@ -3,11 +3,13 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningQuest, DocumentContext, UserProfile, FollowUpSuggestion, QuestQuestion } from '../types';
-import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer, generateMnemonics } from '../services/geminiService';
+import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer, generateMnemonics, generateMockExam } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
-import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon, PuzzleIcon } from './icons';
+import { saveKnowledgeBlock } from '../services/knowledgeService';
+import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon, PuzzleIcon, DocumentCheckIcon, BookmarkIcon, LibraryIcon } from './icons';
 import { useGamification } from '../hooks/useGamification';
 import { useNotifications } from './Notifications';
+import KnowledgeBase from './KnowledgeBase';
 
 
 interface GeniusCoachProps {
@@ -29,6 +31,8 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isExpertMode, setIsExpertMode] = useState(false);
+  const [showKnowledgeBase, setShowKnowledgeBase] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,7 +85,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       setConsecutiveUnderstoodClicks(0); // Reset counter on any new message
       
       try {
-          const responseText = await generateResponse(messageText, profile, activeDocument);
+          const responseText = await generateResponse(messageText, profile, activeDocument, isExpertMode);
           
           if (!isFollowUp) {
             setActiveLearningSession({ topic: messageText, history: `${messageText}\n\n${responseText}` });
@@ -98,7 +102,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       } finally {
           setIsLoading(false);
       }
-  }, [profile, activeDocument, isLoading, activeLearningSession]);
+  }, [profile, activeDocument, isLoading, activeLearningSession, isExpertMode]);
   
   useEffect(() => {
       if (actionablePrompt) {
@@ -224,7 +228,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
         setIsAwaitingFeedback(true);
       } else {
         // Re-explain the last chunk
-        const reExplanation = await generateResponse(`Das habe ich noch nicht verstanden. Kannst du diesen Teil bitte anders erklären: "${currentVerification.lastChunk}"`, profile, null);
+        const reExplanation = await generateResponse(`Das habe ich noch nicht verstanden. Kannst du diesen Teil bitte anders erklären: "${currentVerification.lastChunk}"`, profile, null, isExpertMode);
         const { suggestions } = await generateFollowUpSuggestions(reExplanation, profile);
         addMessage('genius', reExplanation, false, undefined, suggestions);
         setActiveLearningSession(prev => prev ? ({...prev, history: `${prev.history}\n\n(Überprüfung FALSCH, neue Erklärung)\n\n${reExplanation}`}) : null);
@@ -286,11 +290,23 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
     sendProgrammaticMessage(userInput);
   };
 
-  const handleRequestMasterclass = async () => {
-    if (!input.trim() || isLoading) return;
+  const handleSaveKnowledge = async (content: string) => {
+      try {
+          const topic = activeLearningSession?.topic || activeDocument?.name || "Allgemeines Wissen";
+          const sourceDoc = activeDocument?.name;
+          await saveKnowledgeBlock(topic, content, sourceDoc);
+          addNotification('Gespeichert!', 'Wissensblock wurde in deiner Datenbank abgelegt.', 'achievement');
+          trackEvent('knowledge_saved');
+      } catch (e) {
+          addNotification('Fehler', 'Konnte Wissensblock nicht speichern.', 'level');
+      }
+  };
 
-    const userInput = input;
-    addMessage('user', `Fordere eine KI-Masterclass zum Thema an: "${userInput}"`);
+  const handleRequestMasterclass = async () => {
+    const userInput = input.trim() || (activeDocument ? activeDocument.name : null);
+    if (!userInput || isLoading) return;
+
+    addMessage('user', `Fordere eine KI-Masterclass an: "${userInput}"`);
     setInput('');
     setIsLoading(true);
     setLastMasterclass(null);
@@ -343,6 +359,26 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
       }
   };
   
+  const handleRequestDocumentQuiz = async () => {
+      if (!activeDocument || isLoading) return;
+      
+      addMessage('user', `Erstelle ein Quiz basierend auf dem Dokument: ${activeDocument.name}`);
+      setIsLoading(true);
+      
+      try {
+           // We use generateMockExam but with the active document as context
+           const { questions } = await generateMockExam(activeDocument.name, profile, activeDocument);
+           // Instead of starting the full exam UI, we present them in chat or redirect.
+           // For this Genius Coach, let's just say we start the exam via the callback
+           onStartExam(activeDocument.name); 
+           addMessage('genius', `Ich habe 5 Fragen aus dem Dokument extrahiert! Der Test-Modus startet jetzt...`, false);
+      } catch (e) {
+           addMessage('genius', 'Entschuldigung, ich konnte kein Quiz aus dem Dokument erstellen.', true);
+      } finally {
+          setIsLoading(false);
+      }
+  };
+
   const handleContinueLesson = async (currentHistory: string) => {
       setIsLoading(true);
       try {
@@ -492,15 +528,24 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   };
 
   return (
-    <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px]">
+    <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px] relative">
+      {showKnowledgeBase && <KnowledgeBase onClose={() => setShowKnowledgeBase(false)} />}
+      
       <div className="p-4 border-b border-brand-primary flex items-center gap-3">
         <GeniusLogoIcon className="w-10 h-10 flex-shrink-0" />
-        <div>
+        <div className="flex-1">
           <h2 className="text-xl font-bold">
             GENIUS
           </h2>
           <p className="text-sm text-brand-text-secondary">Guided Education Navigator</p>
         </div>
+        <button 
+            onClick={() => setShowKnowledgeBase(true)} 
+            className="p-2 rounded-full hover:bg-brand-primary text-brand-text-secondary hover:text-brand-accent transition-colors"
+            title="Wissens-Datenbank öffnen"
+        >
+            <LibraryIcon className="w-6 h-6" />
+        </button>
       </div>
 
       <div className="flex-1 p-4 overflow-y-auto">
@@ -509,7 +554,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
             <div key={index}>
               <div className={`flex items-start gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {msg.sender === 'genius' && (
-                   <div className="relative flex-shrink-0">
+                   <div className="relative flex-shrink-0 group">
                       <GeniusLogoIcon className="w-8 h-8"/>
                        {msg.contextUsed && (
                           <div className="absolute -bottom-1 -right-1 bg-brand-primary p-0.5 rounded-full ring-2 ring-brand-surface" title={`Antwort basierend auf: ${msg.contextUsed.documentName}`}>
@@ -518,12 +563,22 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
                       )}
                   </div>
                 )}
-                <div className={`max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-primary text-brand-text rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-bg text-brand-text rounded-bl-none')}`}>
+                <div className={`relative group max-w-md lg:max-w-lg px-4 py-2 rounded-xl ${msg.sender === 'user' ? 'bg-brand-primary text-brand-text rounded-br-none' : (msg.isError ? 'bg-red-500/20 text-red-200 rounded-bl-none' : 'bg-brand-bg text-brand-text rounded-bl-none')}`}>
                    <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-headings:my-2">
-<ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {msg.text}
-                      </ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {msg.text}
+                        </ReactMarkdown>
                     </div>
+                    {/* Save Button */}
+                    {msg.sender === 'genius' && !msg.isError && (
+                        <button 
+                            onClick={() => handleSaveKnowledge(msg.text)}
+                            className="absolute -right-8 top-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-brand-primary rounded text-brand-text-secondary hover:text-brand-accent"
+                            title="Wissen speichern"
+                        >
+                            <BookmarkIcon className="w-4 h-4" />
+                        </button>
+                    )}
                 </div>
               </div>
               {lastMasterclass && msg.sender === 'genius' && msg.text === lastMasterclass.content && !isAwaitingFeedback && (
@@ -600,14 +655,44 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
       <div className="p-4 border-t border-brand-primary">
         {activeDocument && (
-          <div className="flex items-center justify-between bg-brand-primary/50 text-sm text-brand-text-secondary rounded-lg px-3 py-2 mb-3 animate-fade-in">
-            <div className="flex items-center gap-2 truncate">
-              <ContextIcon className="w-4 h-4 flex-shrink-0" />
-              <span className="truncate" title={activeDocument.name}>Kontext: {activeDocument.name}</span>
-            </div>
-            <button onClick={() => onSetDocumentContext(null)} className="p-1 rounded-full hover:bg-brand-secondary/20" aria-label="Kontext entfernen">
-              <XMarkIcon className="w-4 h-4" />
-            </button>
+          <div className="flex flex-col gap-2 mb-3 animate-fade-in">
+              <div className="flex items-center justify-between bg-brand-primary/50 text-sm text-brand-text-secondary rounded-lg px-3 py-2">
+                <div className="flex items-center gap-2 truncate">
+                  <ContextIcon className="w-4 h-4 flex-shrink-0" />
+                  <span className="truncate" title={activeDocument.name}>Kontext: {activeDocument.name}</span>
+                </div>
+                <button onClick={() => onSetDocumentContext(null)} className="p-1 rounded-full hover:bg-brand-secondary/20" aria-label="Kontext entfernen">
+                  <XMarkIcon className="w-4 h-4" />
+                </button>
+              </div>
+              
+              {/* DOCUMENT ACTIONS TOOLBAR */}
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                  <button 
+                    onClick={handleRequestMnemonics} 
+                    disabled={isLoading}
+                    className="flex items-center gap-1.5 bg-brand-accent/10 text-brand-accent border border-brand-accent/20 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-brand-accent/20 transition-colors whitespace-nowrap"
+                  >
+                      <PuzzleIcon className="w-3.5 h-3.5" />
+                      Eselsbrücken
+                  </button>
+                  <button 
+                    onClick={handleRequestDocumentQuiz} 
+                    disabled={isLoading}
+                    className="flex items-center gap-1.5 bg-purple-500/10 text-purple-400 border border-purple-500/20 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-purple-500/20 transition-colors whitespace-nowrap"
+                  >
+                      <DocumentCheckIcon className="w-3.5 h-3.5" />
+                      Teste mich dazu
+                  </button>
+                  <button 
+                    onClick={handleRequestMasterclass} 
+                    disabled={isLoading}
+                    className="flex items-center gap-1.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-500/20 transition-colors whitespace-nowrap"
+                  >
+                      <AcademicCapIcon className="w-3.5 h-3.5" />
+                      Erkläre den Inhalt
+                  </button>
+              </div>
           </div>
         )}
         <div className="flex items-center gap-2">
@@ -626,6 +711,16 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
             >
               <PaperClipIcon className="w-5 h-5" />
             </button>
+            
+            <button
+                onClick={() => setIsExpertMode(!isExpertMode)}
+                className={`p-2.5 rounded-lg transition-all ${isExpertMode ? 'bg-brand-accent text-brand-bg' : 'text-brand-text-secondary hover:bg-brand-primary'}`}
+                aria-label="Experten-Modus umschalten"
+                title={isExpertMode ? "Experten-Modus AN" : "Experten-Modus AUS"}
+            >
+                <AcademicCapIcon className="w-5 h-5" />
+            </button>
+
            <div className="relative flex-grow">
               <input
                 id="genius-chat-input"
@@ -638,24 +733,6 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
                 disabled={isInputDisabled}
               />
            </div>
-           <button
-            onClick={handleRequestMnemonics}
-            disabled={isInputDisabled || (!input.trim() && !activeDocument)}
-            className="p-2.5 rounded-lg text-brand-text-secondary hover:bg-brand-primary transition-colors disabled:opacity-50"
-            aria-label="Eselsbrücken generieren"
-            title="Eselsbrücken generieren"
-          >
-            <PuzzleIcon className="w-5 h-5" />
-          </button>
-          <button
-            onClick={handleRequestMasterclass}
-            disabled={isInputDisabled || !input.trim() || !!activeQuest || !!activeLearningSession}
-            className="p-2.5 rounded-lg text-brand-text-secondary hover:bg-brand-primary transition-colors disabled:opacity-50"
-            aria-label="KI-Masterclass anfordern"
-            title="KI-Masterclass anfordern"
-          >
-            <AcademicCapIcon className="w-5 h-5" />
-          </button>
           <button
             onClick={handleSendMessage}
             disabled={isInputDisabled || !input.trim()}

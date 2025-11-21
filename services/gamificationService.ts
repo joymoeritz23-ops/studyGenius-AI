@@ -1,3 +1,4 @@
+
 import type { GamificationState, GamificationEvent, AchievementDefinition } from '../types';
 
 const XP_FOR_LEVEL = [0, 100, 250, 500, 1000, 2000, 3500, 5000, 7500, 10000]; // XP needed to reach level n
@@ -13,6 +14,7 @@ const XP_PER_EVENT: Record<GamificationEvent, number> = {
     boss_question_correct: 50,
     quest_completed: 100,
     question_incorrect: 0, // No XP for incorrect answers
+    knowledge_saved: 20, // Added XP for saving knowledge
 };
 
 const COMBO_TIME_WINDOW_MS = 30000; // 30 seconds for a combo
@@ -29,6 +31,7 @@ const achievementDefinitions: AchievementDefinition[] = [
     { id: 'on_fire', name: 'On Fire!', description: 'Erreiche einen Lern-Streak von 3 Tagen.', condition: state => state.currentStreak >= 3, xp: 150 },
     { id: 'unstoppable', name: 'Unaufhaltsam', description: 'Erreiche einen Lern-Streak von 7 Tagen.', condition: state => state.currentStreak >= 7, xp: 300 },
     { id: 'level_5', name: 'Level 5!', description: 'Erreiche Level 5.', condition: state => state.level >= 5, xp: 250 },
+    { id: 'knowledge_collector', name: 'Wissens-Sammler', description: 'Speichere 5 Wissensblöcke.', condition: state => state.stats.knowledgeBlocksSaved >= 5, xp: 100 }, // Added achievement for knowledge blocks
 ];
 
 
@@ -55,6 +58,7 @@ export class GamificationService {
                 guidedSessionsCompleted: 0,
                 testSimulationsCompleted: 0,
                 questsCompleted: 0,
+                knowledgeBlocksSaved: 0, // Initialize new stat
             },
             comboCounter: 0,
             lastCorrectAnswerTimestamp: null,
@@ -173,6 +177,7 @@ export class GamificationService {
             case 'guided_session_completed': this.state.stats.guidedSessionsCompleted++; break;
             case 'test_simulation_completed': this.state.stats.testSimulationsCompleted++; break;
             case 'quest_completed': this.state.stats.questsCompleted++; this.state.comboCounter = 0; break;
+            case 'knowledge_saved': this.state.stats.knowledgeBlocksSaved++; break; // Handle new event
         }
         
         const isCorrectAnswer = event.endsWith('_correct');

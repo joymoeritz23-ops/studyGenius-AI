@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatMessage, LearningQuest, DocumentContext, UserProfile, FollowUpSuggestion, QuestQuestion } from '../types';
-import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer, generateMnemonics, generateMockExam } from '../services/geminiService';
+import { generateResponse, generateLearningQuestChain, generateMasterclass, generateFlashcardsFromMasterclass, generateFollowUpSuggestions, generateNextLessonChunk, generateVerificationQuestion, evaluateVerificationAnswer, generateMnemonics, generateMockExam, categorizeKnowledge } from '../services/geminiService';
 import { saveFlashcards } from '../services/flashcardService';
 import { saveKnowledgeBlock } from '../services/knowledgeService';
 import { PaperAirplaneIcon, SparklesIcon, PaperClipIcon, XMarkIcon, PhotoIcon, AcademicCapIcon, GeniusLogoIcon, ThumbUpIcon, ThumbDownIcon, LightBulbIcon, BeakerIcon, PuzzleIcon, DocumentCheckIcon, BookmarkIcon, LibraryIcon } from './icons';
@@ -46,6 +46,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   const [isAwaitingQuestAnswer, setIsAwaitingQuestAnswer] = useState(false);
   const [lastReward, setLastReward] = useState<{xp: number, combo: number} | null>(null);
   const rewardTimeoutRef = useRef<number | null>(null);
+  const [isSavingKnowledge, setIsSavingKnowledge] = useState(false); // UI feedback for saving
 
   // --- NEW: State for verification questions ---
   const [consecutiveUnderstoodClicks, setConsecutiveUnderstoodClicks] = useState(0);
@@ -291,14 +292,25 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
   };
 
   const handleSaveKnowledge = async (content: string) => {
+      if (isSavingKnowledge) return;
+      setIsSavingKnowledge(true);
+      
       try {
-          const topic = activeLearningSession?.topic || activeDocument?.name || "Allgemeines Wissen";
+          addNotification('Analysiere...', 'Die KI ordnet den Inhalt jetzt einem Thema zu.', 'level');
+          
+          // 1. Categorize content with AI
           const sourceDoc = activeDocument?.name;
-          await saveKnowledgeBlock(topic, content, sourceDoc);
-          addNotification('Gespeichert!', 'Wissensblock wurde in deiner Datenbank abgelegt.', 'achievement');
+          const { subject, topicArea, title } = await categorizeKnowledge(content, profile, sourceDoc);
+          
+          // 2. Save categorized block
+          await saveKnowledgeBlock(title, content, sourceDoc, subject, topicArea);
+          
+          addNotification('Gespeichert!', `Unter: ${subject} > ${topicArea}`, 'achievement');
           trackEvent('knowledge_saved');
       } catch (e) {
           addNotification('Fehler', 'Konnte Wissensblock nicht speichern.', 'level');
+      } finally {
+          setIsSavingKnowledge(false);
       }
   };
 
@@ -529,7 +541,7 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
 
   return (
     <div className="bg-brand-surface rounded-xl shadow-lg flex flex-col h-[calc(100vh-4rem)] max-h-[800px] relative">
-      {showKnowledgeBase && <KnowledgeBase onClose={() => setShowKnowledgeBase(false)} />}
+      {showKnowledgeBase && <KnowledgeBase profile={profile} onClose={() => setShowKnowledgeBase(false)} />}
       
       <div className="p-4 border-b border-brand-primary flex items-center gap-3">
         <GeniusLogoIcon className="w-10 h-10 flex-shrink-0" />
@@ -541,10 +553,11 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
         </div>
         <button 
             onClick={() => setShowKnowledgeBase(true)} 
-            className="p-2 rounded-full hover:bg-brand-primary text-brand-text-secondary hover:text-brand-accent transition-colors"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-brand-primary hover:bg-brand-secondary text-brand-text transition-colors"
             title="Wissens-Datenbank öffnen"
         >
-            <LibraryIcon className="w-6 h-6" />
+            <LibraryIcon className="w-5 h-5 text-brand-accent" />
+            <span className="text-sm font-bold">Wissen</span>
         </button>
       </div>
 
@@ -573,10 +586,11 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
                     {msg.sender === 'genius' && !msg.isError && (
                         <button 
                             onClick={() => handleSaveKnowledge(msg.text)}
-                            className="absolute -right-8 top-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-brand-primary rounded text-brand-text-secondary hover:text-brand-accent"
-                            title="Wissen speichern"
+                            disabled={isSavingKnowledge}
+                            className="absolute -right-8 top-1/2 transform -translate-y-1/2 opacity-100 p-2 hover:bg-brand-primary rounded-full text-brand-text-secondary hover:text-brand-accent disabled:cursor-wait transition-colors"
+                            title="Als Wissensblock speichern"
                         >
-                            <BookmarkIcon className="w-4 h-4" />
+                            <BookmarkIcon className={`w-5 h-5 ${isSavingKnowledge ? 'animate-pulse text-brand-accent' : ''}`} />
                         </button>
                     )}
                 </div>
@@ -714,11 +728,12 @@ const GeniusCoach: React.FC<GeniusCoachProps> = ({ profile, activeTopic, onSessi
             
             <button
                 onClick={() => setIsExpertMode(!isExpertMode)}
-                className={`p-2.5 rounded-lg transition-all ${isExpertMode ? 'bg-brand-accent text-brand-bg' : 'text-brand-text-secondary hover:bg-brand-primary'}`}
+                className={`p-2.5 rounded-lg transition-all flex items-center gap-2 ${isExpertMode ? 'bg-brand-accent text-brand-bg font-bold' : 'text-brand-text-secondary hover:bg-brand-primary'}`}
                 aria-label="Experten-Modus umschalten"
                 title={isExpertMode ? "Experten-Modus AN" : "Experten-Modus AUS"}
             >
                 <AcademicCapIcon className="w-5 h-5" />
+                {isExpertMode && <span className="text-xs">EXPERT</span>}
             </button>
 
            <div className="relative flex-grow">

@@ -4,14 +4,22 @@ import type { KnowledgeBlock } from '../types';
 
 const TABLE_NAME = 'knowledge_blocks';
 
-export async function saveKnowledgeBlock(topic: string, content: string, sourceDocument?: string): Promise<KnowledgeBlock> {
+export async function saveKnowledgeBlock(
+    topic: string, 
+    content: string, 
+    sourceDocument?: string, 
+    subject: string = 'Allgemein', 
+    topicArea: string = 'Notizen'
+): Promise<KnowledgeBlock> {
     const supabaseClient = getSupabaseClient();
     
     const block = {
-        topic,
+        topic, // Acts as Title
         content,
         source_document: sourceDocument || null,
         tags: sourceDocument ? ['context-aware'] : [],
+        subject,
+        topic_area: topicArea
     };
 
     const { data, error } = await supabaseClient

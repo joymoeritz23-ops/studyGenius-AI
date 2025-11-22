@@ -58,15 +58,28 @@ CREATE TABLE IF NOT EXISTS mock_exam_results (
   evaluation JSONB -- Speichert die detaillierte Auswertung als JSON
 );
 
--- NEU: Erstellt die Tabelle für gespeicherte Wissensblöcke
+-- NEU: Erstellt die Tabelle für gespeicherte Wissensblöcke (Aktualisiert)
 CREATE TABLE IF NOT EXISTS knowledge_blocks (
   id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   topic TEXT NOT NULL,
+  subject TEXT DEFAULT 'Allgemein',
+  topic_area TEXT DEFAULT 'Notizen',
   content TEXT NOT NULL,
   source_document TEXT, -- Name des Dokuments, falls vorhanden
   tags TEXT[] -- Für spätere Filterung
 );
+
+-- Update falls Tabelle schon existiert (für bestehende Nutzer)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_blocks' AND column_name = 'subject') THEN
+        ALTER TABLE knowledge_blocks ADD COLUMN subject TEXT DEFAULT 'Allgemein';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_blocks' AND column_name = 'topic_area') THEN
+        ALTER TABLE knowledge_blocks ADD COLUMN topic_area TEXT DEFAULT 'Notizen';
+    END IF;
+END $$;
 
 
 -- Erstellt den Storage Bucket für die Datei-Uploads.

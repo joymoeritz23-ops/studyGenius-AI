@@ -257,7 +257,9 @@ export interface Mnemonic {
 export interface KnowledgeBlock {
     id: number;
     created_at: string;
-    topic: string;
+    topic: string; // This will serve as the "Title"
+    subject?: string; // e.g., "Chemie"
+    topic_area?: string; // e.g., "Anorganische Chemie"
     content: string;
     source_document?: string;
     tags?: string[];

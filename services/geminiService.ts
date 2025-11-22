@@ -1212,3 +1212,99 @@ Generiere jetzt die Eselsbrücken.
         throw new Error("Failed to generate mnemonics.");
     }
 }
+
+// --- NEW: Categorize Knowledge Content ---
+export async function categorizeKnowledge(content: string, profile: UserProfile, sourceDocName?: string): Promise<{ subject: string, topicArea: string, title: string }> {
+    if (!process.env.API_KEY) throw new Error("API_KEY environment variable not set");
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `
+# AUFGABE: INHALTS-ANALYSE & KATEGORISIERUNG
+
+Analysiere den folgenden Lerninhalt und ordne ihn in das Schulsystem von ${profile.country} ein.
+Du musst ein JSON-Objekt zurückgeben mit:
+1.  \`subject\`: Das Schulfach (z.B. Chemie, Geschichte, Mathe).
+2.  \`topicArea\`: Das grobe Themengebiet (z.B. Organische Chemie, 2. Weltkrieg, Analysis).
+3.  \`title\`: Ein kurzer, prägnanter Titel für diesen spezifischen Eintrag (max. 5 Wörter).
+
+**INHALT:**
+"${content.substring(0, 1000)}..." ${sourceDocName ? `(aus Dokument: ${sourceDocName})` : ''}
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        subject: { type: Type.STRING },
+                        topicArea: { type: Type.STRING },
+                        title: { type: Type.STRING }
+                    },
+                    required: ["subject", "topicArea", "title"]
+                }
+            }
+        });
+        return JSON.parse(response.text.trim()) as { subject: string, topicArea: string, title: string };
+    } catch (error) {
+        console.error("Error categorizing knowledge:", error);
+        return { subject: "Allgemein", topicArea: "Notizen", title: "Neuer Eintrag" }; // Fallback
+    }
+}
+
+// --- NEW: Generate Flashcards directly from content string ---
+export async function generateFlashcardsFromContent(content: string, profile: UserProfile): Promise<{ cards: Flashcard[] }> {
+    if (!process.env.API_KEY) throw new Error("API_KEY environment variable not set");
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const systemInstruction = createPersonaInstruction(profile);
+
+    const prompt = `
+# AUFGABE: KARTEIKARTEN AUS TEXT ERSTELLEN
+
+Analysiere den folgenden Text und erstelle daraus 5 effektive Lernkarten (Frage & Antwort).
+
+**TEXT:**
+---
+${content}
+---
+
+Format: JSON-Objekt.
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        cards: {
+                            type: Type.ARRAY,
+                            items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                    question: { type: Type.STRING },
+                                    answer: { type: Type.STRING }
+                                },
+                                required: ["question", "answer"]
+                            }
+                        }
+                    },
+                    required: ["cards"]
+                }
+            }
+        });
+        return JSON.parse(response.text.trim()) as { cards: Flashcard[] };
+    } catch (error) {
+        console.error("Error generating flashcards from content:", error);
+        throw new Error("Konnte keine Karteikarten aus diesem Inhalt erstellen.");
+    }
+}
